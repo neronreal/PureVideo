@@ -769,44 +769,55 @@ class ResolveUrlService {
     String currentUrl,
   ) async {
     try {
-      final candidateUrls = <String>[];
+      final queue = <String>[];
+      final visited = <String>{};
+
+      void enqueue(String u) {
+        final clean = u.trim();
+        if (clean.startsWith('http') && !visited.contains(clean) && !queue.contains(clean)) {
+          queue.add(clean);
+        }
+      }
+
+      void enqueueFront(String u) {
+        final clean = u.trim();
+        if (clean.startsWith('http') && !visited.contains(clean)) {
+          queue.remove(clean);
+          queue.insert(0, clean);
+        }
+      }
+
+      String swapViderDomain(String u) {
+        if (u.contains('vider.pl')) return u.replaceFirst('vider.pl', 'vider.info');
+        if (u.contains('vider.info')) return u.replaceFirst('vider.info', 'vider.pl');
+        return '';
+      }
+
       final embedMatch = RegExp(
         r'/embed/video/([a-zA-Z0-9]+)',
         caseSensitive: false,
       ).firstMatch(currentUrl);
-      final vidPlusF = RegExp(
-        r'/vid/\+f([a-zA-Z0-9]+)',
-        caseSensitive: false,
-      ).firstMatch(currentUrl);
-      final vidAny = RegExp(
+      final vidPlus = RegExp(
         r'/vid/\+?([a-zA-Z0-9]+)',
         caseSensitive: false,
       ).firstMatch(currentUrl);
 
       if (embedMatch != null) {
         final c = embedMatch.group(1)!;
-        candidateUrls.addAll([
-          'https://vider.pl/embed/video/$c',
-          'https://vider.info/embed/video/$c',
-        ]);
-      } else if (vidPlusF != null) {
-        final c = vidPlusF.group(1)!;
-        candidateUrls.addAll([
-          'https://vider.pl/embed/video/$c',
-          'https://vider.info/embed/video/$c',
-          'https://vider.pl/embed/video/f$c',
-          'https://vider.info/embed/video/f$c',
-          currentUrl,
-        ]);
-      } else if (vidAny != null) {
-        final c = vidAny.group(1)!;
-        candidateUrls.addAll([
-          'https://vider.pl/embed/video/$c',
-          'https://vider.info/embed/video/$c',
-          currentUrl,
-        ]);
+        enqueue('https://vider.pl/embed/video/$c');
+        enqueue('https://vider.info/embed/video/$c');
       } else {
-        candidateUrls.add(currentUrl);
+        // 1. Always fetch the exact pasted page URL first so we never guess a wrong video ID
+        enqueue(currentUrl);
+        final altDomain = swapViderDomain(currentUrl);
+        if (altDomain.isNotEmpty) enqueue(altDomain);
+
+        // 2. Fallback to embed URLs keeping the full code intact (never strip leading 'f' ahead of full code!)
+        if (vidPlus != null) {
+          final fullCode = vidPlus.group(1)!;
+          enqueue('https://vider.pl/embed/video/$fullCode');
+          enqueue('https://vider.info/embed/video/$fullCode');
+        }
       }
 
       final cookiesMap = <String, String>{};
@@ -828,7 +839,12 @@ class ResolveUrlService {
       const viderUa =
           'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
-      for (final target in candidateUrls.toSet()) {
+      int attempts = 0;
+      while (queue.isNotEmpty && attempts < 8) {
+        final target = queue.removeAt(0);
+        if (!visited.add(target)) continue;
+        attempts++;
+
         final targetUri = Uri.tryParse(target);
         final origin = targetUri != null && targetUri.host.isNotEmpty
             ? '${targetUri.scheme}://${targetUri.host}'
@@ -836,19 +852,28 @@ class ResolveUrlService {
         final cookieHeader =
             cookiesMap.entries.map((e) => '${e.key}=${e.value}').join('; ');
 
-        final resp = await _extDio.get<String>(
-          target,
-          options: Options(headers: {
-            'User-Agent': viderUa,
-            'Referer': '$origin/',
-            'Accept':
-                'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-            'Accept-Language': 'pl-PL,pl;q=0.9,en-US;q=0.8,en;q=0.7',
-            if (cookieHeader.isNotEmpty) 'Cookie': cookieHeader,
-          }),
-        );
-        absorbCookies(resp.headers);
-        final html = resp.data ?? '';
+        String html = '';
+        try {
+          final resp = await _extDio.get<String>(
+            target,
+            options: Options(
+              validateStatus: (s) => s != null && s < 500,
+              headers: {
+                'User-Agent': viderUa,
+                'Referer': '$origin/',
+                'Accept':
+                    'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+                'Accept-Language': 'pl-PL,pl;q=0.9,en-US;q=0.8,en;q=0.7',
+                if (cookieHeader.isNotEmpty) 'Cookie': cookieHeader,
+              },
+            ),
+          );
+          absorbCookies(resp.headers);
+          if ((resp.statusCode ?? 500) >= 400) continue;
+          html = resp.data ?? '';
+        } catch (_) {
+          continue;
+        }
         if (html.isEmpty) continue;
 
         String? streamUrl;
@@ -895,6 +920,23 @@ class ResolveUrlService {
             var sUrl = sourceTag.group(1)!.trim();
             if (sUrl.startsWith('//')) sUrl = 'https:$sUrl';
             if (sUrl.startsWith('http')) streamUrl = sUrl;
+          }
+        }
+
+        // If this /vid/ page points to an actual embed player URL, prioritize that exact embed URL next
+        if (streamUrl == null) {
+          final iframeEmbed = RegExp(
+            r'''(?:<iframe[^>]+src=["']|["'])((?:https?:)?//(?:www\.)?vider\.(?:pl|info)/embed/video/[a-zA-Z0-9]+[^"']*|/embed/video/[a-zA-Z0-9]+)''',
+            caseSensitive: false,
+          ).firstMatch(html);
+          if (iframeEmbed != null) {
+            var eUrl = iframeEmbed.group(1)!.trim();
+            if (eUrl.startsWith('//')) {
+              eUrl = 'https:$eUrl';
+            } else if (eUrl.startsWith('/')) {
+              eUrl = '$origin$eUrl';
+            }
+            enqueueFront(eUrl);
           }
         }
 
@@ -952,8 +994,7 @@ class ResolveUrlService {
       var currentUrl = cleanedUrl;
       if (currentUrl.toLowerCase().contains('vider.info') ||
           currentUrl.toLowerCase().contains('vider.pl')) {
-        final viderSources = await _resolveViderInDart(link, currentUrl);
-        if (viderSources.isNotEmpty) return viderSources;
+        return _resolveViderInDart(link, currentUrl);
       }
       if (allowByse &&
           (currentUrl.contains('mfw09.') || currentUrl.contains('byse'))) {

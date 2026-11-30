@@ -1,17 +1,17 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-30T15:44:05Z",
+  "updatedAt": "2026-11-30T16:16:32Z",
   "release": {
-    "id": "v1.0.103",
-    "name": "PureVideo v1.0.103 (TV Pilot Fix + Nowe UI)",
-    "version": "1.0.103",
-    "buildNumber": 103,
-    "description": "Naprawiono przechodzenie pilotem (D-Pad) na Android TV do górnego paska ustawień, wyszukiwarki i paska aktualizacji + poprawki płynności.",
+    "id": "v1.0.105",
+    "name": "PureVideo v1.0.105 (Naprawa Videra + Źródła Dodatkowe)",
+    "version": "1.0.105",
+    "buildNumber": 105,
+    "description": "Naprawiono obsługę linków Vider.pl/Vider.info w źródłach dodatkowych (właściwy film zamiast błędnego ID) + poprawki pilota TV.",
     "channel": "release",
     "sourceType": "release_asset",
-    "sourceLabel": "v1.0.103 • PureVideo-v1.0.103-b103.apk",
-    "downloadUrl": "https://github.com/xxXigmatXxx/purevideo/releases/download/v1.0.103/PureVideo-v1.0.103-b103.apk",
+    "sourceLabel": "v1.0.105 • PureVideo-v1.0.105-b105.apk",
+    "downloadUrl": "https://github.com/xxXigmatXxx/purevideo/releases/download/v1.0.105/PureVideo-v1.0.105-b105.apk",
     "isZip": false,
-    "publishedAt": "2026-11-30T15:44:05Z"
+    "publishedAt": "2026-11-30T16:16:32Z"
   }
 }

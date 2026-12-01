@@ -237,6 +237,9 @@ class CustomMovieRepository implements MovieRepository {
   @override
   Future<List<ServiceMovieModel>> getMovies() async {
     final extra = getIt<ExtraSourcesService>();
+    await extra
+        .syncRemoteSources()
+        .timeout(const Duration(seconds: 4), onTimeout: () => false);
     final out = <ServiceMovieModel>[];
 
     // 1. Curated Films & Series (added via CDA / Vider.info)

@@ -339,7 +339,9 @@ class WebViewService {
                       child: Text(
                         isLogin
                             ? 'Potwierdź Captcha i kliknij Zaloguj'
-                            : 'Weryfikacja zabezpieczeń (lub kliknij X aby pominąć)',
+                            : url.contains('vider.')
+                                ? 'Rozwiąż Captcha Vider, aby uruchomić wideo'
+                                : 'Weryfikacja zabezpieczeń (lub kliknij X aby pominąć)',
                         style: const TextStyle(
                             color: Colors.white,
                             fontSize: 13,
@@ -451,4 +453,80 @@ class WebViewService {
       ),
     );
   }
+
+  Future<Map<String, String>?> extractViderEmbedData(String embedUrl) async {
+    final navCtx = getIt<GlobalContext>().globalNavigatorKey.currentContext;
+    if (navCtx == null || !navCtx.mounted) return null;
+    await ensureCleanUserAgent();
+
+    const jsCode = r"""
+      (function() {
+        if (window._pvViderExtractStarted) return;
+        window._pvViderExtractStarted = true;
+        var tries = 0;
+        function scan() {
+          tries++;
+          var hasCaptcha = !!(
+            document.querySelector('img[src*="ca-pt-cha"]') ||
+            document.querySelector('input[name="captcha"]')
+          );
+          var player = document.querySelector('#video_player');
+          var elVideoUrl = document.querySelector('[data-video-url]');
+          var elFileId = document.querySelector('[data-file-id]');
+          var srcTag = document.querySelector('video source[src], video[src]');
+          var videoUrl = (player && player.getAttribute('data-video-url')) ||
+                         (elVideoUrl && elVideoUrl.getAttribute('data-video-url')) || '';
+          var fileId = (player && player.getAttribute('data-file-id')) ||
+                       (elFileId && elFileId.getAttribute('data-file-id')) || '';
+          var srcUrl = (srcTag && (srcTag.getAttribute('src') || srcTag.currentSrc)) || '';
+          if (videoUrl || /^\d+$/.test(fileId) || srcUrl) {
+            window.flutter_inappwebview.callHandler('messageHandler', JSON.stringify({
+              viderFound: true,
+              videoUrl: videoUrl,
+              fileId: fileId,
+              srcUrl: srcUrl
+            }));
+            return;
+          }
+          if (hasCaptcha || tries < 240) {
+            setTimeout(scan, 250);
+          } else {
+            window.flutter_inappwebview.callHandler('messageHandler', '');
+          }
+        }
+        scan();
+      })();
+    """;
+
+    try {
+      final raw = await executeJavaScript(embedUrl, jsCode, timeoutSeconds: 60);
+      if (raw == null || raw.trim().isEmpty) return null;
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return null;
+
+      final cookiesMap = <String, String>{};
+      for (final cookieOrigin in <String>[embedUrl, 'https://stream.vider.info']) {
+        try {
+          final origin = Uri.parse(cookieOrigin).origin;
+          final list = await CookieManager.instance().getCookies(url: WebUri(origin));
+          for (final c in list) {
+            if (c.name.isNotEmpty && c.value.isNotEmpty) {
+              cookiesMap[c.name] = c.value;
+            }
+          }
+        } catch (_) {}
+      }
+
+      return {
+        'videoUrl': (decoded['videoUrl'] ?? '').toString().trim(),
+        'fileId': (decoded['fileId'] ?? '').toString().trim(),
+        'srcUrl': (decoded['srcUrl'] ?? '').toString().trim(),
+        'cookies': cookiesMap.entries.map((e) => '${e.key}=${e.value}').join('; '),
+      };
+    } catch (e) {
+      debugPrint('WebView Vider extract error: $e');
+      return null;
+    }
+  }
+
 }

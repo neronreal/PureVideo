@@ -313,7 +313,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       },
       child: isWide
           ? Scaffold(
-              backgroundColor: const Color(0xFF0A0A0D),
+              backgroundColor: const Color(0xFF121212),
               body: Actions(
                 actions: <Type, Action<Intent>>{
                   DirectionalFocusIntent:
@@ -394,16 +394,16 @@ class _TvTopNavigationBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 66,
-      padding: const EdgeInsets.symmetric(horizontal: 28),
+      height: 70,
+      padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 10),
       decoration: const BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            Color(0xFF0A0A0D),
-            Color(0xE80A0A0D),
-            Color(0x880A0A0D),
+            Color(0xFF121212),
+            Color(0xDC121212),
+            Color(0x66121212),
           ],
         ),
       ),
@@ -411,121 +411,155 @@ class _TvTopNavigationBar extends StatelessWidget {
         policy: OrderedTraversalPolicy(),
         child: Row(
           children: [
-            // Left: Profile / Konta switcher
+            // Left: Unified PureVideo Wordmark (1:1 trybox.app 3-zone header)
+            const PureVideoWordmark(height: 26),
+            const Spacer(),
+            // Center: Floating Frosted Dark Capsule Nav Bar
+            Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: Colors.black.withAlpha(185),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color: Colors.white.withAlpha(28),
+                  width: 1.0,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withAlpha(110),
+                    blurRadius: 20,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  FocusTraversalOrder(
+                    order: const NumericFocusOrder(0),
+                    child: _TopNavPill(
+                      focusNode: tvNav.topNavSearchNode,
+                      icon: Icons.search_rounded,
+                      isSelected: currentIndex == 1,
+                      onTap: onSelectSearch,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  FocusTraversalOrder(
+                    order: const NumericFocusOrder(1),
+                    child: _TopNavPill(
+                      focusNode: tvNav.topNavHomeNode,
+                      label: 'Główna',
+                      isSelected:
+                          currentIndex == 0 && homeFilter == HomeTabFilter.all,
+                      onTap: onSelectHome,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  FocusTraversalOrder(
+                    order: const NumericFocusOrder(2),
+                    child: _TopNavPill(
+                      focusNode: tvNav.topNavSeriesNode,
+                      label: 'Seriale',
+                      isSelected: currentIndex == 0 &&
+                          homeFilter == HomeTabFilter.series,
+                      onTap: onSelectSeries,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  FocusTraversalOrder(
+                    order: const NumericFocusOrder(3),
+                    child: _TopNavPill(
+                      focusNode: tvNav.topNavMoviesNode,
+                      label: 'Filmy',
+                      isSelected: currentIndex == 0 &&
+                          homeFilter == HomeTabFilter.movies,
+                      onTap: onSelectMovies,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  FocusTraversalOrder(
+                    order: const NumericFocusOrder(4),
+                    child: _TopNavPill(
+                      focusNode: tvNav.topNavMyListNode,
+                      label: 'Moja lista',
+                      isSelected: currentIndex == 2,
+                      onTap: onSelectMyList,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  FocusTraversalOrder(
+                    order: const NumericFocusOrder(5),
+                    child: _TopNavPill(
+                      focusNode: tvNav.topNavSettingsNode,
+                      label: 'Ustawienia',
+                      isSelected: currentIndex == 3,
+                      onTap: onSelectSettings,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Spacer(),
+            // Right: Frosted Profile Switcher Pill (trybox.app right zone)
             FocusTraversalOrder(
-              order: const NumericFocusOrder(0),
+              order: const NumericFocusOrder(6),
               child: TvFocusable(
                 focusNode: tvNav.topNavAccountsNode,
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(999),
                 focusScale: 1.04,
                 ensureVisibleOnFocus: false,
                 onTap: onOpenAccounts,
-                child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(5, 4, 10, 4),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withAlpha(165),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: Colors.white.withAlpha(32),
+                      width: 1.0,
+                    ),
+                  ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          gradient: const LinearGradient(
+                        width: 28,
+                        height: 28,
+                        decoration: const BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: LinearGradient(
                             colors: [kPureVideoRed, Color(0xFF7D0008)],
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                           ),
-                          borderRadius: BorderRadius.circular(7),
                         ),
                         child: const Icon(
                           Icons.person_rounded,
                           color: Colors.white,
-                          size: 20,
+                          size: 16,
                         ),
                       ),
-                      const SizedBox(width: 4),
+                      const SizedBox(width: 6),
+                      const Text(
+                        'Profil',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(width: 2),
                       const Icon(
                         Icons.keyboard_arrow_down_rounded,
                         color: Colors.white70,
-                        size: 18,
+                        size: 16,
                       ),
                     ],
                   ),
                 ),
               ),
             ),
-            const Spacer(),
-            // Center: Floating Netflix-style Pill Nav Bar
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                FocusTraversalOrder(
-                  order: const NumericFocusOrder(1),
-                  child: _TopNavPill(
-                    focusNode: tvNav.topNavSearchNode,
-                    icon: Icons.search_rounded,
-                    isSelected: currentIndex == 1,
-                    onTap: onSelectSearch,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                FocusTraversalOrder(
-                  order: const NumericFocusOrder(2),
-                  child: _TopNavPill(
-                    focusNode: tvNav.topNavHomeNode,
-                    label: 'Główna',
-                    isSelected:
-                        currentIndex == 0 && homeFilter == HomeTabFilter.all,
-                    onTap: onSelectHome,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                FocusTraversalOrder(
-                  order: const NumericFocusOrder(3),
-                  child: _TopNavPill(
-                    focusNode: tvNav.topNavSeriesNode,
-                    label: 'Seriale',
-                    isSelected:
-                        currentIndex == 0 && homeFilter == HomeTabFilter.series,
-                    onTap: onSelectSeries,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                FocusTraversalOrder(
-                  order: const NumericFocusOrder(4),
-                  child: _TopNavPill(
-                    focusNode: tvNav.topNavMoviesNode,
-                    label: 'Filmy',
-                    isSelected:
-                        currentIndex == 0 && homeFilter == HomeTabFilter.movies,
-                    onTap: onSelectMovies,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                FocusTraversalOrder(
-                  order: const NumericFocusOrder(5),
-                  child: _TopNavPill(
-                    focusNode: tvNav.topNavMyListNode,
-                    label: 'Moja lista',
-                    isSelected: currentIndex == 2,
-                    onTap: onSelectMyList,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                FocusTraversalOrder(
-                  order: const NumericFocusOrder(6),
-                  child: _TopNavPill(
-                    focusNode: tvNav.topNavSettingsNode,
-                    label: 'Ustawienia',
-                    isSelected: currentIndex == 3,
-                    onTap: onSelectSettings,
-                  ),
-                ),
-              ],
-            ),
-            const Spacer(),
-            // Right: Unified PureVideo Wordmark matching icon & TV banner 1:1
-            const PureVideoWordmark(height: 24),
           ],
         ),
       ),

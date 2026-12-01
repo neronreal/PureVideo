@@ -80,6 +80,30 @@ class _TvExpandableMovieRowState extends State<TvExpandableMovieRow> {
     return false;
   }
 
+  String _ageBadge(MovieModel movie) {
+    final cats = movie.services.map((s) => (s.category ?? '').toLowerCase()).join(' ');
+    final t = movie.title.toLowerCase();
+    final combined = '$cats $t';
+    if (combined.contains('horror') || combined.contains('erot') || combined.contains('18+')) {
+      return '18+';
+    }
+    if (combined.contains('thriller') ||
+        combined.contains('krymin') ||
+        combined.contains('sci-fi') ||
+        combined.contains('akcj') ||
+        combined.contains('wojen') ||
+        combined.contains('dramat')) {
+      return '16+';
+    }
+    if (combined.contains('bajk') ||
+        combined.contains('familijn') ||
+        combined.contains('animacj') ||
+        combined.contains('animowan')) {
+      return '7+';
+    }
+    return '12+';
+  }
+
   String _cleanCategory(String? raw, bool isSeries) {
     final t = (raw ?? '').trim();
     if (t.isEmpty || t.toUpperCase() == 'INNE') {
@@ -216,8 +240,9 @@ class _TvExpandableMovieRowState extends State<TvExpandableMovieRow> {
                       width: isFocused ? _expandedWidth : _portraitWidth,
                       height: _cardHeight,
                       decoration: BoxDecoration(
-                        color: const Color(0xFF16161A),
+                        color: const Color(0xFF1B1B1F),
                         borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: Colors.white.withAlpha(18), width: 0.7),
                       ),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(10),
@@ -312,6 +337,23 @@ class _TvExpandableMovieRowState extends State<TvExpandableMovieRow> {
                                             fontSize: 10,
                                             fontWeight: FontWeight.w800,
                                             letterSpacing: 1.8,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                          decoration: BoxDecoration(
+                                            color: Colors.black.withAlpha(155),
+                                            borderRadius: BorderRadius.circular(3),
+                                            border: Border.all(color: Colors.white.withAlpha(76), width: 0.7),
+                                          ),
+                                          child: Text(
+                                            _ageBadge(item.movie),
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 9,
+                                              fontWeight: FontWeight.w800,
+                                            ),
                                           ),
                                         ),
                                         if (item.episodeLabel != null &&
@@ -445,7 +487,9 @@ class _TvExpandableMovieRowState extends State<TvExpandableMovieRow> {
                       .map((s) => s.service.displayName)
                       .toSet()
                       .join(' • ');
+                  final ageBadge = _ageBadge(m);
                   final metaParts = <String>[
+                    ageBadge,
                     if (focusedItem.subtitleOverride != null &&
                         focusedItem.subtitleOverride!.isNotEmpty)
                       focusedItem.subtitleOverride!,

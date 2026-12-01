@@ -25,7 +25,7 @@ class PureVideoApp extends StatelessWidget {
               brightness: Brightness.dark,
               primary: netflixRed,
               onPrimary: Colors.white,
-              surface: const Color(0xFF0A0A0A),
+              surface: const Color(0xFF121212),
               surfaceContainerHighest: const Color(0xFF1F1F1F),
             )
           : ColorScheme.fromSeed(
@@ -44,7 +44,7 @@ class PureVideoApp extends StatelessWidget {
         ),
         darkTheme: ThemeData(
           colorScheme: darkColorScheme,
-          scaffoldBackgroundColor: isNetflix ? Colors.black : null,
+          scaffoldBackgroundColor: isNetflix ? const Color(0xFF121212) : null,
           canvasColor: isNetflix ? const Color(0xFF121212) : null,
           appBarTheme: isNetflix
               ? const AppBarTheme(

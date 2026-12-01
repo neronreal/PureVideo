@@ -34,6 +34,38 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
+String pvAgeBadgeForMovie(MovieModel movie) {
+  final cats = movie.services.map((s) => (s.category ?? '').toLowerCase()).join(' ');
+  final title = movie.title.toLowerCase();
+  final combined = '$cats $title';
+  if (combined.contains('horror') || combined.contains('erot') || combined.contains('18+')) {
+    return '18+';
+  }
+  if (combined.contains('thriller') ||
+      combined.contains('krymin') ||
+      combined.contains('sci-fi') ||
+      combined.contains('akcj') ||
+      combined.contains('wojen') ||
+      combined.contains('dramat')) {
+    return '16+';
+  }
+  if (combined.contains('bajk') ||
+      combined.contains('familijn') ||
+      combined.contains('animacj') ||
+      combined.contains('animowan')) {
+    return '7+';
+  }
+  return '12+';
+}
+
+String? pvYearForMovie(MovieModel movie, [TvMoviePreview? preview]) {
+  if (preview?.year != null && preview!.year! >= 1950 && preview.year! <= 2030) {
+    return '${preview.year}';
+  }
+  final m = RegExp(r'\b(19[5-9]\d|20[0-2]\d)\b').firstMatch(movie.title);
+  return m?.group(1);
+}
+
 class MovieListItem extends StatelessWidget {
   final MovieModel movie;
   final String? bottomBadge;
@@ -52,98 +84,192 @@ class MovieListItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ageBadge = pvAgeBadgeForMovie(movie);
+    final yearText = pvYearForMovie(movie);
+    final isSeries = movie.services.any((s) {
+      final cat = (s.category ?? '').toLowerCase();
+      final url = s.url.toLowerCase();
+      return cat.contains('serial') ||
+          url.contains('/s/') ||
+          url.contains('/serie/') ||
+          url.contains('serial');
+    });
+
     return TvFocusable(
       focusNode: focusNode,
       autofocus: autofocus,
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(10),
       onTap: () => context.pushNamed(
         'movie_details_plain',
         extra: movie,
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(8),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            PosterImage(
-              url: movie.imageUrl,
-              headers: movie.imageHeaders,
-              fallbacks: movie.fallbackPosterCandidates,
-              title: movie.title,
-            ),
-            const Positioned(
-              top: 6,
-              left: 6,
-              child: PureVideoPosterBadge(size: 12),
-            ),
-            if (topRank != null && topRank! <= 10)
+      child: Container(
+        decoration: BoxDecoration(
+          color: const Color(0xFF1B1B1F),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: Colors.white.withAlpha(20), width: 0.7),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              PosterImage(
+                url: movie.imageUrl,
+                headers: movie.imageHeaders,
+                fallbacks: movie.fallbackPosterCandidates,
+                title: movie.title,
+              ),
+              // TryBox-style subtle bottom gradient fade
               Positioned(
-                top: 0,
+                left: 0,
                 right: 0,
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
-                  decoration: const BoxDecoration(
-                    color: _kNetflixRed,
-                    borderRadius: BorderRadius.only(
-                      bottomLeft: Radius.circular(6),
+                bottom: 0,
+                height: 76,
+                child: IgnorePointer(
+                  child: Container(
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.bottomCenter,
+                        end: Alignment.topCenter,
+                        stops: [0.0, 0.55, 1.0],
+                        colors: [
+                          Color(0xEB0E0E11),
+                          Color(0x7A0E0E11),
+                          Color(0x000E0E11),
+                        ],
+                      ),
                     ),
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text(
-                        'TOP',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 7,
-                          fontWeight: FontWeight.w900,
-                          height: 1.0,
-                        ),
-                      ),
-                      Text(
-                        '$topRank',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w900,
-                          height: 1.05,
-                        ),
-                      ),
-                    ],
                   ),
                 ),
               ),
-            if (bottomBadge != null && bottomBadge!.isNotEmpty)
-              Positioned(
-                bottom: 0,
+              const Positioned(
+                top: 6,
                 left: 6,
-                right: 6,
-                child: Center(
+                child: PureVideoPosterBadge(size: 11),
+              ),
+              if (topRank != null && topRank! <= 10)
+                Positioned(
+                  top: 0,
+                  right: 0,
                   child: Container(
                     padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
                     decoration: const BoxDecoration(
                       color: _kNetflixRed,
                       borderRadius: BorderRadius.only(
-                        topLeft: Radius.circular(3),
-                        topRight: Radius.circular(3),
+                        bottomLeft: Radius.circular(6),
                       ),
                     ),
-                    child: Text(
-                      bottomBadge!,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text(
+                          'TOP',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 7,
+                            fontWeight: FontWeight.w900,
+                            height: 1.0,
+                          ),
+                        ),
+                        Text(
+                          '$topRank',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w900,
+                            height: 1.05,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              else if (bottomBadge != null && bottomBadge!.isNotEmpty)
+                Positioned(
+                  top: 6,
+                  right: 6,
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFF00B3C8), Color(0xFF05D38E)],
+                      ),
+                      borderRadius: BorderRadius.circular(5),
+                    ),
+                    child: const Text(
+                      'HD',
+                      style: TextStyle(
+                        color: Color(0xFF071316),
+                        fontSize: 8.5,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 0.3,
+                      ),
+                    ),
+                  ),
+                ),
+              // Title + Year / Age Rating footer (trybox.app style)
+              Positioned(
+                left: 7,
+                right: 7,
+                bottom: 6,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      movie.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: Colors.white,
-                        fontSize: 9.5,
+                        fontSize: 10.5,
                         fontWeight: FontWeight.w700,
+                        height: 1.1,
                       ),
                     ),
-                  ),
+                    const SizedBox(height: 3),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          yearText ?? (isSeries ? 'Serial' : 'Film'),
+                          style: TextStyle(
+                            color: Colors.white.withAlpha(190),
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 4, vertical: 1),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withAlpha(140),
+                            borderRadius: BorderRadius.circular(3),
+                            border: Border.all(
+                              color: Colors.white.withAlpha(64),
+                              width: 0.7,
+                            ),
+                          ),
+                          child: Text(
+                            ageBadge,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 8.5,
+                              fontWeight: FontWeight.w800,
+                              height: 1.0,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -561,7 +687,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return BlocProvider(
       create: (_) => _moviesBloc..add(LoadMoviesRequested()),
       child: Scaffold(
-        backgroundColor: const Color(0xFF0A0A0D),
+        backgroundColor: const Color(0xFF121212),
         body: BlocBuilder<MoviesBloc, MoviesState>(
           builder: (context, state) {
             if (state is MoviesLoading) {
@@ -594,9 +720,7 @@ class _HomeScreenState extends State<HomeScreen> {
               final pool = _memoPool;
               final heroMovie = pool[_heroSeed % pool.length];
 
-              if (isWide) {
-                _previewService.requestPreview(heroMovie);
-              }
+              _previewService.requestPreview(heroMovie);
 
               final top10Movies = _memoTop10;
               final showTop10 = top10Movies.isNotEmpty;
@@ -608,7 +732,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     final gridCols =
                         screenWidth > 960 ? 6 : (screenWidth > 620 ? 4 : 3);
                     return Scaffold(
-                      backgroundColor: const Color(0xFF0A0A0D),
+                      backgroundColor: const Color(0xFF121212),
                       appBar: isWide
                           ? null
                           : AppBar(
@@ -839,118 +963,198 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildTopHeaderAndPills(
       BuildContext context, List<String> allCategories) {
-    return SafeArea(
-      bottom: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const PureVideoWordmark(height: 26),
-                const Spacer(),
-                if (!DeviceUtils.isTv)
-                  CastButton(
-                    castFramework: getIt<FlutterCastFramework>(),
-                    activeColor: _kNetflixRed,
-                    color: Colors.white,
-                    disabledColor: Colors.white60,
-                  ),
-                IconButton(
-                  icon:
-                      const Icon(Icons.search, color: Colors.white, size: 26),
-                  onPressed: () => context.go('/search'),
-                ),
-                const SizedBox(width: 4),
-                TvFocusable(
-                  borderRadius: BorderRadius.circular(6),
-                  onTap: () => context.pushNamed('accounts'),
-                  child: Container(
-                    width: 30,
-                    height: 30,
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [_kNetflixRed, Color(0xFF8B0000)],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                      borderRadius: BorderRadius.circular(5),
-                    ),
-                    child: const Icon(
-                      Icons.person,
-                      color: Colors.white,
-                      size: 18,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Color(0x55E50914),
+            Color(0x00121212),
+          ],
+        ),
+      ),
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
                 children: [
-                  if (_selectedFilter != _HomeFilter.all ||
-                      _selectedCategory != null)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: TvFocusable(
-                        borderRadius: BorderRadius.circular(20),
+                  const PureVideoWordmark(height: 24),
+                  const Spacer(),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withAlpha(165),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: Colors.white.withAlpha(28),
+                        width: 0.8,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (!DeviceUtils.isTv)
+                          CastButton(
+                            castFramework: getIt<FlutterCastFramework>(),
+                            activeColor: _kNetflixRed,
+                            color: Colors.white,
+                            disabledColor: Colors.white60,
+                          ),
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(Icons.search_rounded,
+                              color: Colors.white, size: 22),
+                          onPressed: () => context.go('/search'),
+                        ),
+                        const SizedBox(width: 2),
+                        TvFocusable(
+                          borderRadius: BorderRadius.circular(999),
+                          onTap: () => context.pushNamed('accounts'),
+                          child: Container(
+                            width: 28,
+                            height: 28,
+                            margin: const EdgeInsets.only(right: 4),
+                            decoration: const BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: LinearGradient(
+                                colors: [_kNetflixRed, Color(0xFF7D0008)],
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                              ),
+                            ),
+                            child: const Icon(
+                              Icons.person_rounded,
+                              color: Colors.white,
+                              size: 16,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              // Floating TryBox-style Frosted Capsule Nav Strip
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withAlpha(175),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: Colors.white.withAlpha(28),
+                      width: 0.9,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _buildCapsuleTab(
+                        label: 'Wszystko',
+                        selected: _selectedFilter == _HomeFilter.all &&
+                            _selectedCategory == null,
                         onTap: () => setState(() {
                           _selectedFilter = _HomeFilter.all;
                           _selectedCategory = null;
                         }),
-                        child: Container(
-                          padding: const EdgeInsets.all(7),
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white54),
-                          ),
-                          child: const Icon(Icons.close,
-                              color: Colors.white, size: 16),
-                        ),
                       ),
-                    ),
-                  _buildFilterChip(
-                    label: 'Seriale',
-                    selected: _selectedFilter == _HomeFilter.series,
-                    onTap: () => setState(() {
-                      _selectedFilter = _selectedFilter == _HomeFilter.series
-                          ? _HomeFilter.all
-                          : _HomeFilter.series;
-                    }),
+                      const SizedBox(width: 4),
+                      _buildCapsuleTab(
+                        label: 'Filmy',
+                        selected: _selectedFilter == _HomeFilter.movies,
+                        onTap: () => setState(() {
+                          _selectedFilter =
+                              _selectedFilter == _HomeFilter.movies
+                                  ? _HomeFilter.all
+                                  : _HomeFilter.movies;
+                        }),
+                      ),
+                      const SizedBox(width: 4),
+                      _buildCapsuleTab(
+                        label: 'Seriale',
+                        selected: _selectedFilter == _HomeFilter.series,
+                        onTap: () => setState(() {
+                          _selectedFilter =
+                              _selectedFilter == _HomeFilter.series
+                                  ? _HomeFilter.all
+                                  : _HomeFilter.series;
+                        }),
+                      ),
+                      const SizedBox(width: 4),
+                      _buildCapsuleTab(
+                        label: 'Moja lista',
+                        selected: _selectedFilter == _HomeFilter.myList,
+                        onTap: () => setState(() {
+                          _selectedFilter =
+                              _selectedFilter == _HomeFilter.myList
+                                  ? _HomeFilter.all
+                                  : _HomeFilter.myList;
+                        }),
+                      ),
+                      const SizedBox(width: 4),
+                      _buildCapsuleTab(
+                        label: _selectedCategory ?? 'Kategorie',
+                        selected: _selectedCategory != null,
+                        hasDropdown: true,
+                        onTap: () => _showCategoryPicker(context, allCategories),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 8),
-                  _buildFilterChip(
-                    label: 'Filmy',
-                    selected: _selectedFilter == _HomeFilter.movies,
-                    onTap: () => setState(() {
-                      _selectedFilter = _selectedFilter == _HomeFilter.movies
-                          ? _HomeFilter.all
-                          : _HomeFilter.movies;
-                    }),
-                  ),
-                  const SizedBox(width: 8),
-                  _buildFilterChip(
-                    label: 'Moja lista',
-                    selected: _selectedFilter == _HomeFilter.myList,
-                    onTap: () => setState(() {
-                      _selectedFilter = _selectedFilter == _HomeFilter.myList
-                          ? _HomeFilter.all
-                          : _HomeFilter.myList;
-                    }),
-                  ),
-                  const SizedBox(width: 8),
-                  _buildFilterChip(
-                    label: _selectedCategory ?? 'Kategorie',
-                    selected: _selectedCategory != null,
-                    hasDropdown: true,
-                    onTap: () => _showCategoryPicker(context, allCategories),
-                  ),
-                ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCapsuleTab({
+    required String label,
+    required bool selected,
+    bool hasDropdown = false,
+    required VoidCallback onTap,
+  }) {
+    return TvFocusable(
+      borderRadius: BorderRadius.circular(999),
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+        decoration: BoxDecoration(
+          color: selected ? Colors.white.withAlpha(40) : Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: selected ? Colors.white.withAlpha(55) : Colors.transparent,
+            width: 0.9,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              label,
+              style: TextStyle(
+                color: selected ? Colors.white : Colors.white.withAlpha(185),
+                fontSize: 12.5,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
               ),
             ),
+            if (hasDropdown) ...[
+              const SizedBox(width: 3),
+              Icon(
+                Icons.keyboard_arrow_down_rounded,
+                color: selected ? Colors.white : Colors.white.withAlpha(185),
+                size: 16,
+              ),
+            ],
           ],
         ),
       ),
@@ -965,17 +1169,15 @@ class _HomeScreenState extends State<HomeScreen> {
   }) {
     return TvFocusable(
       borderRadius: BorderRadius.circular(20),
-      focusScale: 1.02,
       onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
+      child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
         decoration: BoxDecoration(
-          color: selected ? Colors.white.withAlpha(45) : Colors.black26,
+          color: selected ? Colors.white.withAlpha(42) : Colors.white.withAlpha(16),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: selected ? Colors.white : Colors.white38,
-            width: selected ? 1.3 : 0.9,
+            color: selected ? Colors.white : Colors.white24,
+            width: selected ? 1.2 : 0.8,
           ),
         ),
         child: Row(
@@ -985,14 +1187,14 @@ class _HomeScreenState extends State<HomeScreen> {
               label,
               style: TextStyle(
                 color: Colors.white,
-                fontSize: 13,
+                fontSize: 12.5,
                 fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
               ),
             ),
             if (hasDropdown) ...[
               const SizedBox(width: 4),
               const Icon(Icons.keyboard_arrow_down,
-                  color: Colors.white, size: 17),
+                  color: Colors.white, size: 16),
             ],
           ],
         ),
@@ -1000,7 +1202,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  /// New 2025/2026 Netflix TV Hero Card matching Image 2 (rounded wide showcase + pill actions + Filmweb synopsis)
+  /// TryBox/Netflix 1:1 TV Hero Billboard Showcase with Age Rating + Year + Rounded Pill CTAs
   Widget _buildTvHeroBanner(
     BuildContext context,
     MovieModel movie,
@@ -1018,18 +1220,26 @@ class _HomeScreenState extends State<HomeScreen> {
         .map((s) => s.service.displayName)
         .toSet()
         .join(' • ');
+    final ageBadge = pvAgeBadgeForMovie(movie);
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(28, 6, 28, 12),
+      padding: const EdgeInsets.fromLTRB(28, 4, 28, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            height: 318,
+            height: 332,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: Colors.white.withAlpha(34), width: 1.0),
-              color: const Color(0xFF0E0E13),
+              border: Border.all(color: Colors.white.withAlpha(32), width: 1.0),
+              color: const Color(0xFF16161B),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x88000000),
+                  blurRadius: 30,
+                  offset: Offset(0, 14),
+                ),
+              ],
             ),
             child: RepaintBoundary(
               child: ClipRRect(
@@ -1037,311 +1247,417 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    // Wide right-weighted visual backdrop (zero GPU blur for locked 60 FPS)
                     Positioned.fill(
                       child: Align(
                         alignment: Alignment.centerRight,
                         child: FractionallySizedBox(
-                          widthFactor: 0.66,
+                          widthFactor: 0.70,
                           heightFactor: 1.0,
                           child: PosterImage(
                             url: movie.imageUrl,
                             headers: movie.imageHeaders,
                             fallbacks: movie.fallbackPosterCandidates,
-                            decodeWidth: 540,
+                            decodeWidth: 600,
                             alignment: const Alignment(0, -0.22),
                             title: movie.title,
                           ),
                         ),
                       ),
                     ),
-                    // Subtle crimson radial atmosphere on left (pure gradient, 0 cost)
+                    // TryBox obsidian + crimson ambient wash
                     Container(
                       decoration: const BoxDecoration(
                         gradient: RadialGradient(
-                          center: Alignment(-0.85, -0.4),
-                          radius: 1.2,
+                          center: Alignment(-0.82, -0.35),
+                          radius: 1.25,
                           colors: [
-                            Color(0x28E50914),
-                            Color(0x000E0E13),
+                            Color(0x32E50914),
+                            Color(0x00121212),
                           ],
                         ),
                       ),
                     ),
-                  // Deep cinematic left-to-right + bottom vignette
-                  Container(
-                    decoration: const BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.centerLeft,
-                        end: Alignment.centerRight,
-                        stops: [0.0, 0.36, 0.64, 1.0],
-                        colors: [
-                          Color(0xFF0E0E13),
-                          Color(0xEE0E0E13),
-                          Color(0x880E0E13),
-                          Color(0x180E0E13),
-                        ],
+                    Container(
+                      decoration: const BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.centerLeft,
+                          end: Alignment.centerRight,
+                          stops: [0.0, 0.34, 0.65, 1.0],
+                          colors: [
+                            Color(0xFF121212),
+                            Color(0xF0121212),
+                            Color(0x70121212),
+                            Color(0x10121212),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                  Container(
-                    decoration: const BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.bottomCenter,
-                        end: Alignment.topCenter,
-                        stops: [0.0, 0.4, 1.0],
-                        colors: [
-                          Color(0xAA0E0E13),
-                          Color(0x000E0E13),
-                          Color(0x000E0E13),
-                        ],
+                    Container(
+                      decoration: const BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.bottomCenter,
+                          end: Alignment.topCenter,
+                          stops: [0.0, 0.38, 1.0],
+                          colors: [
+                            Color(0xD8121212),
+                            Color(0x00121212),
+                            Color(0x28121212),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                  // Content left column + subtle right badge
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(32, 24, 24, 24),
-                    child: ListenableBuilder(
-                      listenable: _previewService,
-                      builder: (context, _) {
-                        final preview = _previewService.getCached(movie);
-                        final metaParts = <String>[
-                          isSeries ? 'Serial' : 'Film',
-                          catTag,
-                          if (preview?.year != null) '${preview!.year}',
-                          if (serviceTag.isNotEmpty) serviceTag,
-                        ];
-                        final synopsis = (preview != null &&
-                                preview.plot.trim().isNotEmpty)
-                            ? preview.plot.trim()
-                            : 'Wybrany tytuł polecany na dziś. Wybierz źródło i oglądaj w wysokiej jakości na ekranie telewizora.';
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(32, 22, 24, 22),
+                      child: ListenableBuilder(
+                        listenable: _previewService,
+                        builder: (context, _) {
+                          final preview = _previewService.getCached(movie);
+                          final yearStr = pvYearForMovie(movie, preview);
+                          final metaParts = <String>[
+                            catTag,
+                            if (yearStr != null) yearStr,
+                            if (serviceTag.isNotEmpty) serviceTag,
+                          ];
+                          final synopsis = (preview != null &&
+                                  preview.plot.trim().isNotEmpty)
+                              ? preview.plot.trim()
+                              : 'Polecany tytuł z aktywnymi źródłami wideo. Odtwarzaj natychmiast w jakości HD.';
 
-                        return Stack(
-                          children: [
-                            FractionallySizedBox(
-                              widthFactor: 0.56,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Row(
-                                    children: [
-                                      const PureVideoMark(size: 16),
-                                      const SizedBox(width: 8),
-                                      Text(
-                                        isSeries ? 'S E R I A L' : 'F I L M',
-                                        style: const TextStyle(
-                                          color: Colors.white70,
-                                          fontWeight: FontWeight.w800,
-                                          fontSize: 12,
-                                          letterSpacing: 2.2,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 10),
-                                  Text(
-                                    movie.title,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 31,
-                                      fontWeight: FontWeight.w900,
-                                      height: 1.08,
-                                      letterSpacing: -0.5,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 10),
-                                  Text(
-                                    metaParts.join('  •  '),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 10),
-                                  Text(
-                                    synopsis,
-                                    maxLines: 3,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Colors.white70,
-                                      fontSize: 13.5,
-                                      height: 1.38,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 20),
-                                  Wrap(
-                                    spacing: 10,
-                                    runSpacing: 8,
-                                    children: [
-                                      TvFocusable(
-                                        focusNode: _tvNav.homeHeroPlayNode,
-                                        autofocus: DeviceUtils.isTv,
-                                        borderRadius:
-                                            BorderRadius.circular(999),
-                                        focusScale: 1.04,
-                                        onTap: () => context.pushNamed(
-                                          'movie_details_plain',
-                                          extra: movie,
-                                        ),
-                                        child: Container(
+                          return Stack(
+                            children: [
+                              FractionallySizedBox(
+                                widthFactor: 0.58,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisAlignment: MainAxisAlignment.end,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Container(
                                           padding: const EdgeInsets.symmetric(
-                                              horizontal: 22, vertical: 10),
+                                              horizontal: 9, vertical: 4),
                                           decoration: BoxDecoration(
-                                            color: Colors.white,
+                                            color: Colors.black.withAlpha(155),
                                             borderRadius:
-                                                BorderRadius.circular(999),
-                                          ),
-                                          child: const Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Icon(Icons.play_arrow_rounded,
-                                                  color: Colors.black,
-                                                  size: 22),
-                                              SizedBox(width: 6),
-                                              Text(
-                                                'Odtwórz',
-                                                style: TextStyle(
-                                                  color: Colors.black,
-                                                  fontWeight: FontWeight.w800,
-                                                  fontSize: 14.5,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                      TvFocusable(
-                                        borderRadius:
-                                            BorderRadius.circular(999),
-                                        focusScale: 1.04,
-                                        onTap: () => context.pushNamed(
-                                          'movie_details_plain',
-                                          extra: movie,
-                                        ),
-                                        child: Container(
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 18, vertical: 10),
-                                          decoration: BoxDecoration(
-                                            color: Colors.white.withAlpha(36),
-                                            borderRadius:
-                                                BorderRadius.circular(999),
-                                          ),
-                                          child: const Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Icon(Icons.info_outline_rounded,
-                                                  color: Colors.white,
-                                                  size: 20),
-                                              SizedBox(width: 6),
-                                              Text(
-                                                'Więcej informacji',
-                                                style: TextStyle(
-                                                  color: Colors.white,
-                                                  fontWeight: FontWeight.w700,
-                                                  fontSize: 14,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                      TvFocusable(
-                                        borderRadius:
-                                            BorderRadius.circular(999),
-                                        focusScale: 1.04,
-                                        onTap: () =>
-                                            _settingsService.toggleMyList(movie),
-                                        child: Container(
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 16, vertical: 10),
-                                          decoration: BoxDecoration(
-                                            color: Colors.white.withAlpha(30),
-                                            borderRadius:
-                                                BorderRadius.circular(999),
+                                                BorderRadius.circular(6),
+                                            border: Border.all(
+                                              color: Colors.white.withAlpha(28),
+                                            ),
                                           ),
                                           child: Row(
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
-                                              Icon(
-                                                inMyList
-                                                    ? Icons.check_rounded
-                                                    : Icons.add_rounded,
-                                                color: Colors.white,
-                                                size: 20,
+                                              Container(
+                                                width: 7,
+                                                height: 7,
+                                                decoration: const BoxDecoration(
+                                                  color: _kNetflixRed,
+                                                  shape: BoxShape.circle,
+                                                ),
                                               ),
                                               const SizedBox(width: 6),
                                               Text(
-                                                inMyList
-                                                    ? 'Na liście'
-                                                    : 'Moja lista',
+                                                isSeries ? 'SERIAL' : 'FILM',
                                                 style: const TextStyle(
                                                   color: Colors.white,
-                                                  fontWeight: FontWeight.w700,
-                                                  fontSize: 14,
+                                                  fontWeight: FontWeight.w800,
+                                                  fontSize: 10.5,
+                                                  letterSpacing: 1.5,
                                                 ),
                                               ),
                                             ],
                                           ),
                                         ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                            // Bottom-right sleek badge like "Season 2 Coming Soon" in Image 2
-                            Positioned(
-                              right: 0,
-                              bottom: 0,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 12, vertical: 6),
-                                decoration: BoxDecoration(
-                                  color: Colors.black.withAlpha(165),
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(
-                                    color: Colors.white.withAlpha(30),
-                                  ),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Icon(
-                                      Icons.local_fire_department_rounded,
-                                      color: _kNetflixRed,
-                                      size: 16,
+                                        const SizedBox(width: 8),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 8, vertical: 4),
+                                          decoration: BoxDecoration(
+                                            gradient: const LinearGradient(
+                                              colors: [
+                                                Color(0xFF00B3C8),
+                                                Color(0xFF05D38E)
+                                              ],
+                                            ),
+                                            borderRadius:
+                                                BorderRadius.circular(6),
+                                          ),
+                                          child: const Text(
+                                            'HD 1080p',
+                                            style: TextStyle(
+                                              color: Color(0xFF071316),
+                                              fontSize: 10.5,
+                                              fontWeight: FontWeight.w900,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                    const SizedBox(width: 6),
+                                    const SizedBox(height: 10),
                                     Text(
-                                      'Polecane • $catTag',
+                                      movie.title,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
                                         color: Colors.white,
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
+                                        fontSize: 32,
+                                        fontWeight: FontWeight.w900,
+                                        height: 1.06,
+                                        letterSpacing: -0.6,
                                       ),
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Row(
+                                      children: [
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 6, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: Colors.black.withAlpha(140),
+                                            borderRadius:
+                                                BorderRadius.circular(4),
+                                            border: Border.all(
+                                              color: Colors.white.withAlpha(76),
+                                            ),
+                                          ),
+                                          child: Text(
+                                            ageBadge,
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: Text(
+                                            metaParts.join('  •  '),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      synopsis,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Colors.white70,
+                                        fontSize: 13.5,
+                                        height: 1.35,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 16),
+                                    Wrap(
+                                      spacing: 10,
+                                      runSpacing: 8,
+                                      children: [
+                                        TvFocusable(
+                                          focusNode: _tvNav.homeHeroPlayNode,
+                                          autofocus: DeviceUtils.isTv,
+                                          borderRadius:
+                                              BorderRadius.circular(999),
+                                          focusScale: 1.04,
+                                          onTap: () => context.pushNamed(
+                                            'movie_details_plain',
+                                            extra: movie,
+                                          ),
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 22, vertical: 10),
+                                            decoration: BoxDecoration(
+                                              color: Colors.white,
+                                              borderRadius:
+                                                  BorderRadius.circular(999),
+                                            ),
+                                            child: const Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(Icons.play_arrow_rounded,
+                                                    color: Colors.black,
+                                                    size: 22),
+                                                SizedBox(width: 6),
+                                                Text(
+                                                  'Odtwórz',
+                                                  style: TextStyle(
+                                                    color: Colors.black,
+                                                    fontWeight: FontWeight.w800,
+                                                    fontSize: 14.5,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                        TvFocusable(
+                                          borderRadius:
+                                              BorderRadius.circular(999),
+                                          focusScale: 1.04,
+                                          onTap: () => context.pushNamed(
+                                            'movie_details_plain',
+                                            extra: movie,
+                                          ),
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 18, vertical: 10),
+                                            decoration: BoxDecoration(
+                                              color: Colors.white.withAlpha(36),
+                                              borderRadius:
+                                                  BorderRadius.circular(999),
+                                              border: Border.all(
+                                                color:
+                                                    Colors.white.withAlpha(32),
+                                              ),
+                                            ),
+                                            child: const Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(Icons.info_outline_rounded,
+                                                    color: Colors.white,
+                                                    size: 19),
+                                                SizedBox(width: 6),
+                                                Text(
+                                                  'Więcej informacji',
+                                                  style: TextStyle(
+                                                    color: Colors.white,
+                                                    fontWeight: FontWeight.w700,
+                                                    fontSize: 14,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                        TvFocusable(
+                                          borderRadius:
+                                              BorderRadius.circular(999),
+                                          focusScale: 1.04,
+                                          onTap: () => _settingsService
+                                              .toggleMyList(movie),
+                                          child: Container(
+                                            width: 42,
+                                            height: 42,
+                                            decoration: BoxDecoration(
+                                              shape: BoxShape.circle,
+                                              color: inMyList
+                                                  ? _kNetflixRed
+                                                  : Colors.black.withAlpha(140),
+                                              border: Border.all(
+                                                color: inMyList
+                                                    ? _kNetflixRed
+                                                    : Colors.white
+                                                        .withAlpha(50),
+                                              ),
+                                            ),
+                                            child: Icon(
+                                              inMyList
+                                                  ? Icons.check_rounded
+                                                  : Icons.add_rounded,
+                                              color: Colors.white,
+                                              size: 20,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ],
                                 ),
                               ),
-                            ),
-                          ],
-                        );
-                      },
+                              // Bottom-right TryBox "Polecamy dla Ciebie < >" Switcher
+                              Positioned(
+                                right: 0,
+                                bottom: 0,
+                                child: Container(
+                                  padding: const EdgeInsets.fromLTRB(
+                                      14, 5, 6, 5),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black.withAlpha(165),
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(
+                                      color: Colors.white.withAlpha(30),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Text(
+                                        'Polecamy dla Ciebie',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      TvFocusable(
+                                        borderRadius:
+                                            BorderRadius.circular(999),
+                                        onTap: () {
+                                          if (pool.isNotEmpty) {
+                                            setState(() => _heroSeed =
+                                                (_heroSeed - 1 + pool.length) %
+                                                    pool.length);
+                                          }
+                                        },
+                                        child: Container(
+                                          width: 28,
+                                          height: 28,
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            color: Colors.white.withAlpha(28),
+                                          ),
+                                          child: const Icon(
+                                              Icons.chevron_left_rounded,
+                                              color: Colors.white,
+                                              size: 18),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      TvFocusable(
+                                        borderRadius:
+                                            BorderRadius.circular(999),
+                                        onTap: () {
+                                          if (pool.isNotEmpty) {
+                                            setState(() => _heroSeed =
+                                                (_heroSeed + 1) % pool.length);
+                                          }
+                                        },
+                                        child: Container(
+                                          width: 28,
+                                          height: 28,
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            color: Colors.white.withAlpha(28),
+                                          ),
+                                          child: const Icon(
+                                              Icons.chevron_right_rounded,
+                                              color: Colors.white,
+                                              size: 18),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
-        ),
-        const SizedBox(height: 10),
-          // Minimal TV sub-controls row: Category Filter + Shuffle Hero
+          const SizedBox(height: 10),
           Row(
             children: [
               _buildFilterChip(
@@ -1379,40 +1695,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
               ],
-              const SizedBox(width: 8),
-              TvFocusable(
-                borderRadius: BorderRadius.circular(999),
-                onTap: () {
-                  if (pool.isNotEmpty) {
-                    setState(() => _heroSeed = (_heroSeed + 1) % pool.length);
-                  }
-                },
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withAlpha(18),
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: Colors.white24),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.shuffle_rounded,
-                          color: _kNetflixRed, size: 16),
-                      SizedBox(width: 6),
-                      Text(
-                        'Inny polecany',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
             ],
           ),
         ],
@@ -1420,6 +1702,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  /// TryBox/Netflix 1:1 Mobile & Tablet Hero Billboard Card
   Widget _buildHeroBanner(BuildContext context, MovieModel movie) {
     final isSeries = _isSeriesMovie(movie);
     final inMyList = _settingsService.isInMyList(movie);
@@ -1428,27 +1711,32 @@ class _HomeScreenState extends State<HomeScreen> {
     final catTag = (rawCat != null && rawCat.trim().isNotEmpty)
         ? _cleanCategoryName(rawCat)
         : (isSeries ? 'Serial' : 'Film');
-    final serviceTag =
-        movie.services.map((s) => s.service.displayName).join(' • ');
+    final serviceTag = movie.services
+        .map((s) => s.service.displayName)
+        .toSet()
+        .join(' • ');
+    final ageBadge = pvAgeBadgeForMovie(movie);
+    final screenW = MediaQuery.sizeOf(context).width;
+    final heroHeight = screenW >= 600 ? 375.0 : 318.0;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
       child: Container(
-        height: 450,
+        height: heroHeight,
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: Colors.white24, width: 0.8),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: Colors.white.withAlpha(28), width: 0.9),
+          color: const Color(0xFF16161B),
           boxShadow: [
             BoxShadow(
-              color: _kNetflixRed.withAlpha(35),
-              blurRadius: 28,
-              spreadRadius: 2,
-              offset: const Offset(0, 10),
+              color: _kNetflixRed.withAlpha(32),
+              blurRadius: 26,
+              offset: const Offset(0, 12),
             ),
           ],
         ),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(18),
           child: Stack(
             fit: StackFit.expand,
             children: [
@@ -1462,6 +1750,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   headers: movie.imageHeaders,
                   fallbacks: movie.fallbackPosterCandidates,
                   decodeWidth: 640,
+                  alignment: const Alignment(0, -0.18),
                   title: movie.title,
                 ),
               ),
@@ -1469,136 +1758,289 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Container(
                   decoration: const BoxDecoration(
                     gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      stops: [0.0, 0.35, 0.65, 1.0],
+                      begin: Alignment.centerLeft,
+                      end: Alignment.centerRight,
+                      stops: [0.0, 0.55, 1.0],
                       colors: [
-                        Color(0x88000000),
-                        Color(0x00000000),
-                        Color(0xAA000000),
-                        Color(0xF2000000),
+                        Color(0xCE121212),
+                        Color(0x45121212),
+                        Color(0x00121212),
                       ],
                     ),
                   ),
                 ),
               ),
-              Positioned(
-                left: 16,
-                right: 16,
-                bottom: 16,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const PureVideoMark(size: 16),
-                        const SizedBox(width: 6),
-                        Text(
-                          isSeries ? 'S E R I A L' : 'F I L M',
-                          style: const TextStyle(
-                            color: Colors.white70,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 11,
-                            letterSpacing: 2.0,
-                          ),
-                        ),
+              IgnorePointer(
+                child: Container(
+                  decoration: const BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.bottomCenter,
+                      end: Alignment.topCenter,
+                      stops: [0.0, 0.45, 0.85, 1.0],
+                      colors: [
+                        Color(0xFA121212),
+                        Color(0xAA121212),
+                        Color(0x18121212),
+                        Color(0x55121212),
                       ],
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      movie.title,
-                      textAlign: TextAlign.center,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 26,
-                        fontWeight: FontWeight.w900,
-                        height: 1.1,
-                        shadows: [
-                          Shadow(
-                            color: Colors.black,
-                            blurRadius: 12,
+                  ),
+                ),
+              ),
+              // Top-left FILM/SERIAL + HD badge
+              Positioned(
+                top: 14,
+                left: 14,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withAlpha(155),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(color: Colors.white.withAlpha(26)),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: const BoxDecoration(
+                              color: _kNetflixRed,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            isSeries ? 'SERIAL' : 'FILM',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 10,
+                              letterSpacing: 1.3,
+                            ),
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      '$catTag  •  Polecane  •  $serviceTag',
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white70,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 7, vertical: 4),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFF00B3C8), Color(0xFF05D38E)],
+                        ),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: const Text(
+                        'HD',
+                        style: TextStyle(
+                          color: Color(0xFF071316),
+                          fontSize: 10,
+                          fontWeight: FontWeight.w900,
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 14),
-                    Row(
+                  ],
+                ),
+              ),
+              // Bottom-left TryBox Content Block
+              Positioned(
+                left: 16,
+                right: 16,
+                bottom: 16,
+                child: ListenableBuilder(
+                  listenable: _previewService,
+                  builder: (context, _) {
+                    final preview = _previewService.getCached(movie);
+                    final yearStr = pvYearForMovie(movie, preview);
+                    final metaParts = <String>[
+                      catTag,
+                      if (yearStr != null) yearStr,
+                      if (serviceTag.isNotEmpty) serviceTag,
+                    ];
+                    final synopsis = (preview != null &&
+                            preview.plot.trim().isNotEmpty)
+                        ? preview.plot.trim()
+                        : null;
+
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Expanded(
-                          child: ElevatedButton.icon(
-                            onPressed: () => context.pushNamed(
-                              'movie_details_plain',
-                              extra: movie,
-                            ),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.white,
-                              foregroundColor: Colors.black,
-                              padding:
-                                  const EdgeInsets.symmetric(vertical: 11),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                            ),
-                            icon: const Icon(Icons.play_arrow,
-                                color: Colors.black, size: 24),
-                            label: const Text(
-                              'Odtwórz',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w800,
-                                fontSize: 15,
-                              ),
-                            ),
+                        Text(
+                          movie.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 23,
+                            fontWeight: FontWeight.w900,
+                            height: 1.08,
+                            letterSpacing: -0.4,
                           ),
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: () {
-                              _settingsService.toggleMyList(movie);
-                            },
-                            style: OutlinedButton.styleFrom(
-                              backgroundColor:
-                                  const Color(0xFF2B2B2B).withAlpha(210),
-                              foregroundColor: Colors.white,
-                              side: const BorderSide(color: Colors.white24),
-                              padding:
-                                  const EdgeInsets.symmetric(vertical: 11),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(6),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 5, vertical: 1.5),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withAlpha(140),
+                                borderRadius: BorderRadius.circular(4),
+                                border: Border.all(
+                                  color: Colors.white.withAlpha(76),
+                                ),
+                              ),
+                              child: Text(
+                                ageBadge,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                ),
                               ),
                             ),
-                            icon: Icon(
-                              inMyList ? Icons.check : Icons.add,
-                              color: Colors.white,
-                              size: 22,
-                            ),
-                            label: const Text(
-                              'Moja lista',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 14.5,
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                metaParts.join(' • '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
+                            ),
+                          ],
+                        ),
+                        if (synopsis != null) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            synopsis,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 12,
+                              height: 1.3,
                             ),
                           ),
+                        ],
+                        const SizedBox(height: 14),
+                        Row(
+                          children: [
+                            ElevatedButton.icon(
+                              onPressed: () => context.pushNamed(
+                                'movie_details_plain',
+                                extra: movie,
+                              ),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.white,
+                                foregroundColor: Colors.black,
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 18, vertical: 10),
+                                shape: const StadiumBorder(),
+                                elevation: 0,
+                              ),
+                              icon: const Icon(Icons.play_arrow_rounded,
+                                  color: Colors.black, size: 22),
+                              label: const Text(
+                                'Odtwórz',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 14,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            ElevatedButton.icon(
+                              onPressed: () => context.pushNamed(
+                                'movie_details_plain',
+                                extra: movie,
+                              ),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.white.withAlpha(38),
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 14, vertical: 10),
+                                shape: StadiumBorder(
+                                  side: BorderSide(
+                                    color: Colors.white.withAlpha(38),
+                                  ),
+                                ),
+                                elevation: 0,
+                              ),
+                              icon: const Icon(Icons.info_outline_rounded,
+                                  color: Colors.white, size: 18),
+                              label: const Text(
+                                'Więcej info',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13.5,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            InkWell(
+                              onTap: () => _settingsService.toggleMyList(movie),
+                              customBorder: const CircleBorder(),
+                              child: Container(
+                                width: 40,
+                                height: 40,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: inMyList
+                                      ? _kNetflixRed
+                                      : Colors.black.withAlpha(140),
+                                  border: Border.all(
+                                    color: inMyList
+                                        ? _kNetflixRed
+                                        : Colors.white.withAlpha(56),
+                                  ),
+                                ),
+                                child: Icon(
+                                  inMyList
+                                      ? Icons.check_rounded
+                                      : Icons.add_rounded,
+                                  color: Colors.white,
+                                  size: 20,
+                                ),
+                              ),
+                            ),
+                            const Spacer(),
+                            InkWell(
+                              onTap: () => setState(() => _heroSeed++),
+                              customBorder: const CircleBorder(),
+                              child: Container(
+                                width: 38,
+                                height: 38,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: Colors.black.withAlpha(140),
+                                  border: Border.all(
+                                    color: Colors.white.withAlpha(42),
+                                  ),
+                                ),
+                                child: const Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: Colors.white,
+                                  size: 22,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
-                    ),
-                  ],
+                    );
+                  },
                 ),
               ),
             ],
@@ -1712,7 +2154,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       ? 'S${lastEp.season.number}:E${lastEp.watchedEpisode.episode.number}'
                       : '${(watchedSec ~/ 60) > 0 ? (watchedSec ~/ 60) : 1} min';
                   return SizedBox(
-                    width: 120,
+                    width: 126,
                     child: TvFocusable(
                       borderRadius: BorderRadius.circular(8),
                       onTap: () => context.pushNamed(
@@ -1867,7 +2309,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
         SizedBox(
-          height: 180,
+          height: 192,
           child: ListView.separated(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             scrollDirection: Axis.horizontal,
@@ -1880,7 +2322,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 badge = 'Ostatnio dodany';
               }
               return SizedBox(
-                width: 120,
+                width: 126,
                 child: MovieListItem(
                   movie: movie,
                   topRank: showRank ? index + 1 : null,

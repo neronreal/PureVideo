@@ -15,6 +15,7 @@ import 'package:purevideo/core/utils/device_utils.dart';
 import 'package:purevideo/di/injection_container.dart';
 import 'package:purevideo/presentation/global/widgets/error_view.dart';
 import 'package:purevideo/presentation/global/widgets/poster_image.dart';
+import 'package:purevideo/presentation/global/widgets/purevideo_logo.dart';
 import 'package:purevideo/presentation/global/widgets/tv_focusable.dart';
 import 'package:purevideo/presentation/movie_details/bloc/movie_details_bloc.dart';
 import 'package:purevideo/presentation/movie_details/bloc/movie_details_event.dart';
@@ -863,14 +864,7 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
                                       children: [
                                         Row(
                                           children: [
-                                            const Text(
-                                              'P',
-                                              style: TextStyle(
-                                                color: _kNetflixRed,
-                                                fontWeight: FontWeight.w900,
-                                                fontSize: 16,
-                                              ),
-                                            ),
+                                            const PureVideoMark(size: 16),
                                             const SizedBox(width: 6),
                                             Text(
                                               movie.isSeries

@@ -40,13 +40,13 @@ class TvNavController {
   bool Function()? handleHomeUpAtEdge;
 
   List<FocusNode> get orderedTopNavNodes => [
-        topNavAccountsNode,
         topNavSearchNode,
         topNavHomeNode,
         topNavSeriesNode,
         topNavMoviesNode,
         topNavMyListNode,
         topNavSettingsNode,
+        topNavAccountsNode,
       ];
 
   bool isUpdateBannerFocused() =>

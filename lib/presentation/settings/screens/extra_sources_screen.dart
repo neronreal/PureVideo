@@ -12,42 +12,75 @@ class ExtraSourcesScreen extends StatefulWidget {
   State<ExtraSourcesScreen> createState() => _ExtraSourcesScreenState();
 }
 
+class _ExtraTileSlot {
+  final ExtraMediaEntry entry;
+  final int season;
+  final int episode;
+  final ExtraMediaLink? link;
+
+  const _ExtraTileSlot({
+    required this.entry,
+    required this.season,
+    required this.episode,
+    required this.link,
+  });
+
+  String get displayTitle => entry.isSeries && link != null
+      ? '${entry.title} • S${season}E$episode'
+      : entry.title;
+
+  String get displaySubtitle => link != null
+      ? '${link!.quality} • ${link!.hostBadge}'
+      : 'Brak linków';
+}
+
 class _ExtraSourcesScreenState extends State<ExtraSourcesScreen> {
   static const Color _kNetflixRed = Color(0xFFE50914);
 
   final SettingsService _settings = getIt<SettingsService>();
   final ExtraSourcesService _extraSources = getIt<ExtraSourcesService>();
 
-  Future<void> _showEditEntryDialog(ExtraMediaEntry entry) async {
-    final savedSlots = <({int season, int episode, String url, String quality})>[];
-    if (!entry.isSeries) {
-      for (final l in entry.links) {
-        savedSlots.add((season: 1, episode: 1, url: l.url, quality: l.quality));
-      }
-    } else {
-      for (final s in entry.seasons) {
-        for (final ep in s.episodes) {
-          for (final l in ep.links) {
-            savedSlots.add((
-              season: s.number,
-              episode: ep.number,
-              url: l.url,
-              quality: l.quality,
-            ));
+  List<_ExtraTileSlot> _flattenEntries(List<ExtraMediaEntry> entries) {
+    final slots = <_ExtraTileSlot>[];
+    for (final m in entries) {
+      if (!m.isSeries) {
+        if (m.links.isEmpty) {
+          slots.add(_ExtraTileSlot(entry: m, season: 1, episode: 1, link: null));
+        } else {
+          for (final l in m.links) {
+            slots.add(_ExtraTileSlot(entry: m, season: 1, episode: 1, link: l));
           }
+        }
+      } else {
+        var added = false;
+        for (final s in m.seasons) {
+          for (final ep in s.episodes) {
+            for (final l in ep.links) {
+              slots.add(_ExtraTileSlot(
+                entry: m,
+                season: s.number,
+                episode: ep.number,
+                link: l,
+              ));
+              added = true;
+            }
+          }
+        }
+        if (!added) {
+          slots.add(_ExtraTileSlot(entry: m, season: 1, episode: 1, link: null));
         }
       }
     }
+    return slots;
+  }
 
-    var activeSlotIdx = 0;
-    final initial = savedSlots.isNotEmpty
-        ? savedSlots.first
-        : (season: 1, episode: 1, url: '', quality: 'HEVC');
-
-    final urlCtrl = TextEditingController(text: initial.url);
-    final seasonCtrl = TextEditingController(text: initial.season.toString());
-    final episodeCtrl = TextEditingController(text: initial.episode.toString());
-    var selectedQuality = initial.quality.isNotEmpty ? initial.quality : 'HEVC';
+  Future<void> _showEditSlotDialog(_ExtraTileSlot slot) async {
+    final entry = slot.entry;
+    final urlCtrl = TextEditingController(text: slot.link?.url ?? '');
+    final seasonCtrl = TextEditingController(text: slot.season.toString());
+    final episodeCtrl = TextEditingController(text: slot.episode.toString());
+    final initialQuality = slot.link?.quality ?? 'HEVC';
+    var selectedQuality = initialQuality.isNotEmpty ? initialQuality : 'HEVC';
     String? errMsg;
 
     await showDialog<void>(
@@ -66,7 +99,7 @@ class _ExtraSourcesScreenState extends State<ExtraSourcesScreen> {
           return AlertDialog(
             backgroundColor: const Color(0xFF1A1A1A),
             title: Text(
-              entry.title,
+              slot.displayTitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
@@ -77,44 +110,7 @@ class _ExtraSourcesScreenState extends State<ExtraSourcesScreen> {
             content: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (savedSlots.length > 1) ...[
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: List.generate(savedSlots.length, (i) {
-                        final slot = savedSlots[i];
-                        final label = entry.isSeries
-                            ? 'S${slot.season}E${slot.episode} (${slot.quality})'
-                            : '${slot.quality} #${i + 1}';
-                        return ChoiceChip(
-                          label: Text(
-                            label,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 12,
-                            ),
-                          ),
-                          selected: i == activeSlotIdx,
-                          selectedColor: _kNetflixRed,
-                          onSelected: (_) {
-                            setDlgState(() {
-                              activeSlotIdx = i;
-                              urlCtrl.text = slot.url;
-                              seasonCtrl.text = slot.season.toString();
-                              episodeCtrl.text = slot.episode.toString();
-                              selectedQuality = slot.quality.isNotEmpty
-                                  ? slot.quality
-                                  : 'HEVC';
-                              errMsg = null;
-                            });
-                          },
-                        );
-                      }),
-                    ),
-                    const SizedBox(height: 12),
-                  ],
                   TextField(
                     controller: urlCtrl,
                     autofocus: true,
@@ -205,16 +201,13 @@ class _ExtraSourcesScreenState extends State<ExtraSourcesScreen> {
                   }
                   final sNum = int.tryParse(seasonCtrl.text.trim()) ?? 1;
                   final eNum = int.tryParse(episodeCtrl.text.trim()) ?? 1;
-                  final oldSlot = savedSlots.isNotEmpty
-                      ? savedSlots[activeSlotIdx]
-                      : null;
                   await _extraSources.updateLocalMediaLink(
                     entry: entry,
-                    oldUrl: oldSlot?.url,
+                    oldUrl: slot.link?.url,
                     newUrl: rawUrl,
                     quality: selectedQuality,
-                    oldSeasonNumber: oldSlot?.season ?? 1,
-                    oldEpisodeNumber: oldSlot?.episode ?? 1,
+                    oldSeasonNumber: slot.season,
+                    oldEpisodeNumber: slot.episode,
                     newSeasonNumber: sNum < 1 ? 1 : sNum,
                     newEpisodeNumber: eNum < 1 ? 1 : eNum,
                   );
@@ -239,13 +232,13 @@ class _ExtraSourcesScreenState extends State<ExtraSourcesScreen> {
     );
   }
 
-  Future<void> _confirmDeleteEntry(ExtraMediaEntry entry) async {
+  Future<void> _confirmDeleteSlot(_ExtraTileSlot slot) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Usunąć dodane źródło?'),
         content: Text(
-          'Czy chcesz usunąć własne linki dla „${entry.title}”?',
+          'Czy chcesz usunąć własny link dla „${slot.displayTitle}”?',
         ),
         actions: [
           TextButton(
@@ -260,23 +253,17 @@ class _ExtraSourcesScreenState extends State<ExtraSourcesScreen> {
       ),
     );
     if (confirmed == true) {
-      await _extraSources.removeLocalMedia(entry.id);
-    }
-  }
-
-  String _describeEntry(ExtraMediaEntry m) {
-    if (!m.isSeries) {
-      if (m.links.isEmpty) return 'Brak linków';
-      return m.links.map((l) => '${l.quality} • ${l.hostBadge}').join(', ');
-    }
-    final parts = <String>[];
-    for (final s in m.seasons) {
-      for (final ep in s.episodes) {
-        final quals = ep.links.map((l) => l.quality).join('/');
-        parts.add('S${s.number}E${ep.number}${quals.isNotEmpty ? " ($quals)" : ""}');
+      if (slot.link == null) {
+        await _extraSources.removeLocalMedia(slot.entry.id);
+      } else {
+        await _extraSources.removeLocalMediaLink(
+          entry: slot.entry,
+          url: slot.link!.url,
+          seasonNumber: slot.season,
+          episodeNumber: slot.episode,
+        );
       }
     }
-    return parts.isEmpty ? 'Serial • brak odcinków' : parts.join(', ');
   }
 
   @override
@@ -290,7 +277,7 @@ class _ExtraSourcesScreenState extends State<ExtraSourcesScreen> {
       body: SettingsListenable(
         builder: (context, _, __) {
           final enabled = _settings.extraSourcesEnabled;
-          final localMedia = _extraSources.getLocalMedia();
+          final slots = _flattenEntries(_extraSources.getLocalMedia());
 
           return ListView(
             padding: const EdgeInsets.all(16),
@@ -318,14 +305,14 @@ class _ExtraSourcesScreenState extends State<ExtraSourcesScreen> {
               ),
               const SizedBox(height: 18),
               Text(
-                'Dodane filmy i seriale (${localMedia.length})',
+                'Dodane filmy i seriale (${slots.length})',
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w700,
                       color: colorScheme.primary,
                     ),
               ),
               const SizedBox(height: 8),
-              if (localMedia.isEmpty)
+              if (slots.isEmpty)
                 Card(
                   color: colorScheme.surfaceContainerHighest,
                   shape: RoundedRectangleBorder(
@@ -340,7 +327,8 @@ class _ExtraSourcesScreenState extends State<ExtraSourcesScreen> {
                   ),
                 )
               else
-                ...localMedia.map((m) {
+                ...slots.map((slot) {
+                  final m = slot.entry;
                   return Card(
                     margin: const EdgeInsets.only(bottom: 10),
                     color: colorScheme.surfaceContainerHighest,
@@ -348,7 +336,7 @@ class _ExtraSourcesScreenState extends State<ExtraSourcesScreen> {
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: ListTile(
-                      onTap: () => _showEditEntryDialog(m),
+                      onTap: () => _showEditSlotDialog(slot),
                       leading: ClipRRect(
                         borderRadius: BorderRadius.circular(6),
                         child: SizedBox(
@@ -367,14 +355,14 @@ class _ExtraSourcesScreenState extends State<ExtraSourcesScreen> {
                         ),
                       ),
                       title: Text(
-                        m.title,
+                        slot.displayTitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                       subtitle: Text(
-                        _describeEntry(m),
-                        maxLines: 2,
+                        slot.displaySubtitle,
+                        maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
                       trailing: IconButton(
@@ -383,7 +371,7 @@ class _ExtraSourcesScreenState extends State<ExtraSourcesScreen> {
                           Icons.delete_outline,
                           color: colorScheme.error,
                         ),
-                        onPressed: () => _confirmDeleteEntry(m),
+                        onPressed: () => _confirmDeleteSlot(slot),
                       ),
                     ),
                   );

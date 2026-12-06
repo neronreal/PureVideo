@@ -684,8 +684,8 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       if (isClosed || openGen != _openGeneration) return;
 
       final lowerUrl = event.source.url.toLowerCase();
-      final isSegmented =
-          lowerUrl.contains('.m3u8') || lowerUrl.contains('.mpd');
+      final isCdaSegmented = lowerUrl.contains('cda.pl') &&
+          (lowerUrl.contains('.m3u8') || lowerUrl.contains('.mpd'));
       final pendingAudio = event.source.audioUrl?.trim();
       final hasExternalAudio = pendingAudio != null && pendingAudio.isNotEmpty;
       final resumeSec =
@@ -693,37 +693,30 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
 
       try {
         final dynamic nativePlayer = _player.platform;
-        if (isSegmented) {
-          await nativePlayer.setProperty(
-            'stream-lavf-o',
-            'reconnect_on_http_error=429,502,503,504,reconnect_delay_max=2',
-          );
-          await nativePlayer.setProperty(
-            'demuxer-lavf-o',
-            'http_persistent=0,http_multiple=0',
-          );
+        if (isCdaSegmented) {
+          await nativePlayer.setProperty('stream-lavf-o', '');
         } else {
           await nativePlayer.setProperty(
             'stream-lavf-o',
             'reconnect=1,reconnect_streamed=1,reconnect_delay_max=2',
           );
-          await nativePlayer.setProperty('demuxer-lavf-o', '');
         }
       } catch (_) {}
 
       if (isClosed || openGen != _openGeneration) return;
 
       _pendingAudioUrl = hasExternalAudio ? pendingAudio : null;
-      _pendingInitialSeek = (resumeSec > 0 && (hasExternalAudio || isSegmented))
-          ? Duration(seconds: resumeSec)
-          : null;
+      _pendingInitialSeek =
+          (resumeSec > 0 && (hasExternalAudio || isCdaSegmented))
+              ? Duration(seconds: resumeSec)
+              : null;
 
       _localMediaOpened = true;
       await _player.open(
         Media(
           event.source.url,
           httpHeaders: headers,
-          start: (!hasExternalAudio && !isSegmented && resumeSec > 0)
+          start: (!hasExternalAudio && !isCdaSegmented && resumeSec > 0)
               ? Duration(seconds: resumeSec)
               : Duration.zero,
         ),

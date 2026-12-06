@@ -753,6 +753,71 @@ class ExtraSourcesService {
     return updated;
   }
 
+  Future<void> removeLocalMediaLink({
+    required ExtraMediaEntry entry,
+    required String url,
+    int seasonNumber = 1,
+    int episodeNumber = 1,
+  }) async {
+    if (!entry.isSeries) {
+      final remaining = entry.links.where((l) => l.url != url).toList();
+      if (remaining.isEmpty) {
+        await removeLocalMedia(entry.id);
+      } else {
+        await addOrUpdateLocalMedia(ExtraMediaEntry(
+          id: entry.id,
+          title: entry.title,
+          posterUrl: entry.posterUrl,
+          description: entry.description,
+          category: entry.category,
+          isSeries: false,
+          links: remaining,
+        ));
+      }
+      return;
+    }
+
+    final nextSeasons = <ExtraSeasonEntry>[];
+    for (final s in entry.seasons) {
+      if (s.number != seasonNumber) {
+        nextSeasons.add(s);
+        continue;
+      }
+      final nextEps = <ExtraEpisodeEntry>[];
+      for (final ep in s.episodes) {
+        if (ep.number != episodeNumber) {
+          nextEps.add(ep);
+          continue;
+        }
+        final remainingLinks = ep.links.where((l) => l.url != url).toList();
+        if (remainingLinks.isNotEmpty) {
+          nextEps.add(ExtraEpisodeEntry(
+            number: ep.number,
+            title: ep.title,
+            links: remainingLinks,
+          ));
+        }
+      }
+      if (nextEps.isNotEmpty) {
+        nextSeasons.add(ExtraSeasonEntry(number: s.number, episodes: nextEps));
+      }
+    }
+
+    if (nextSeasons.isEmpty) {
+      await removeLocalMedia(entry.id);
+    } else {
+      await addOrUpdateLocalMedia(ExtraMediaEntry(
+        id: entry.id,
+        title: entry.title,
+        posterUrl: entry.posterUrl,
+        description: entry.description,
+        category: entry.category,
+        isSeries: true,
+        seasons: nextSeasons,
+      ));
+    }
+  }
+
   Future<void> addOrUpdateLocalMedia(ExtraMediaEntry entry) async {
     final current = getLocalMedia().where((m) => m.id != entry.id).toList();
     current.add(entry);

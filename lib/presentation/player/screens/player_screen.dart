@@ -5,15 +5,17 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:media_kit_video/media_kit_video.dart';
+import 'package:purevideo/core/services/settings_service.dart';
 import 'package:purevideo/core/utils/device_utils.dart';
 import 'package:purevideo/data/models/movie_model.dart';
 import 'package:purevideo/data/repositories/video_source_repository.dart';
+import 'package:purevideo/di/injection_container.dart';
 import 'package:purevideo/presentation/global/widgets/error_view.dart';
 import 'package:purevideo/presentation/player/bloc/player_bloc.dart';
 import 'package:purevideo/presentation/player/bloc/player_event.dart';
 import 'package:purevideo/presentation/player/bloc/player_state.dart';
+import 'package:purevideo/presentation/settings/widgets/settings_listenable.dart';
 import 'package:screen_brightness/screen_brightness.dart';
-import 'package:flutter_cast_framework/widgets.dart';
 
 const Color _kNetflixRed = Color(0xFFE50914);
 
@@ -546,12 +548,6 @@ class _PlayerViewState extends State<PlayerView> {
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      CastButton(
-                        castFramework: state.castFramework,
-                        activeColor: _kNetflixRed,
-                        color: Colors.white,
-                        disabledColor: Colors.white54,
-                      ),
                       if (state.videoSources != null &&
                           state.videoSources!.length > 1)
                         TextButton.icon(
@@ -797,16 +793,23 @@ class _PlayerViewState extends State<PlayerView> {
                         ],
                       ),
                     ),
-                    child: Stack(
-                      children: [
-                        _buildTopBar(context, state, bloc),
-                        _buildCenterControls(state, bloc),
-                        if (!DeviceUtils.isTv)
-                          _buildBrightnessControl(context, bloc),
-                        if (!DeviceUtils.isTv)
-                          _buildVolumeControl(context, bloc),
-                        _buildBottomBar(context, state, bloc),
-                      ],
+                    child: SettingsListenable(
+                      builder: (context, _, __) {
+                        final settings = getIt<SettingsService>();
+                        return Stack(
+                          children: [
+                            _buildTopBar(context, state, bloc),
+                            _buildCenterControls(state, bloc),
+                            if (!DeviceUtils.isTv &&
+                                settings.showPlayerSideSliders)
+                              _buildBrightnessControl(context, bloc),
+                            if (!DeviceUtils.isTv &&
+                                settings.showPlayerSideSliders)
+                              _buildVolumeControl(context, bloc),
+                            _buildBottomBar(context, state, bloc),
+                          ],
+                        );
+                      },
                     ),
                   ),
                 ),
@@ -827,7 +830,7 @@ class _PlayerViewState extends State<PlayerView> {
           opacity: state.isSeeking ? 1 : 0,
           duration: const Duration(milliseconds: 220),
           child: Container(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(11),
             decoration: const BoxDecoration(
               color: Colors.black54,
               shape: BoxShape.circle,
@@ -836,7 +839,7 @@ class _PlayerViewState extends State<PlayerView> {
               state.seekDirection == SeekDirection.forward
                   ? Icons.forward_10
                   : Icons.replay_10,
-              size: 48,
+              size: 38,
               color: Colors.white,
             ),
           ),
@@ -1128,7 +1131,8 @@ class _PlayerViewState extends State<PlayerView> {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (movie.isSeries) ...[
+                if (movie.isSeries &&
+                    getIt<SettingsService>().showNextEpisodeButton) ...[
                   _buildNextEpisodeButton(context),
                   const SizedBox(width: 4),
                 ],
@@ -1144,12 +1148,6 @@ class _PlayerViewState extends State<PlayerView> {
                   onPressed: () {
                     bloc.add(const ToggleImmersiveMode());
                   },
-                ),
-                CastButton(
-                  castFramework: state.castFramework,
-                  activeColor: _kNetflixRed,
-                  color: Colors.white,
-                  disabledColor: Colors.white54,
                 ),
               ],
             ),
@@ -1169,27 +1167,27 @@ class _PlayerViewState extends State<PlayerView> {
           IconButton(
             focusColor: _kNetflixRed.withAlpha(110),
             icon: const Icon(Icons.replay_10),
-            iconSize: 48,
+            iconSize: 38,
             color: Colors.white,
             onPressed: () {
               bloc.add(const ShowControls());
               bloc.add(const SeekWithDirection(isForward: false));
             },
           ),
-          const SizedBox(width: 42),
+          const SizedBox(width: 34),
           IconButton(
             focusNode: _playPauseFocusNode,
             focusColor: _kNetflixRed.withAlpha(110),
             icon: Icon(state.isPlaying ? Icons.pause : Icons.play_arrow),
-            iconSize: 72,
+            iconSize: 58,
             color: Colors.white,
             onPressed: () => bloc.add(const PlayPause()),
           ),
-          const SizedBox(width: 42),
+          const SizedBox(width: 34),
           IconButton(
             focusColor: _kNetflixRed.withAlpha(110),
             icon: const Icon(Icons.forward_10),
-            iconSize: 48,
+            iconSize: 38,
             color: Colors.white,
             onPressed: () {
               bloc.add(const ShowControls());

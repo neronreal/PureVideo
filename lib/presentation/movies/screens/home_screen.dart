@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_cast_framework/cast.dart';
-import 'package:flutter_cast_framework/widgets.dart';
 import 'package:go_router/go_router.dart';
 import 'package:purevideo/core/services/merg_service.dart';
 import 'package:purevideo/core/services/settings_service.dart';
@@ -738,12 +736,6 @@ class _HomeScreenState extends State<HomeScreen> {
                           : AppBar(
                               title: const PureVideoWordmark(height: 24),
                               actions: [
-                                CastButton(
-                                  castFramework: getIt<FlutterCastFramework>(),
-                                  activeColor: _kNetflixRed,
-                                  color: Colors.white,
-                                  disabledColor: Colors.white60,
-                                ),
                                 IconButton(
                                   icon: const Icon(Icons.search),
                                   onPressed: () => context.go('/search'),
@@ -998,13 +990,6 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (!DeviceUtils.isTv)
-                          CastButton(
-                            castFramework: getIt<FlutterCastFramework>(),
-                            activeColor: _kNetflixRed,
-                            color: Colors.white,
-                            disabledColor: Colors.white60,
-                          ),
                         IconButton(
                           visualDensity: VisualDensity.compact,
                           icon: const Icon(Icons.search_rounded,

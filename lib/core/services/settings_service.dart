@@ -22,6 +22,8 @@ class SettingsService {
   static const String _verifiedUrlsKey = 'verifiedUrlsJson_v1';
   static const String _uiStyleKey = 'uiStyle'; // 'netflix' or 'original'
   static const String _appIconKey = 'appIcon'; // 'default' or 'netflix'
+  static const String _showPlayerSideSlidersKey = 'showPlayerSideSliders';
+  static const String _showNextEpisodeButtonKey = 'showNextEpisodeButton';
 
   static const MethodChannel _iconChannel = MethodChannel('purevideo/app_icon');
 
@@ -324,6 +326,20 @@ class SettingsService {
 
   void setSystemBrightness(bool value) {
     box.put(_isSystemBrightnessKey, value.toString());
+  }
+
+  bool get showPlayerSideSliders =>
+      (box.get(_showPlayerSideSlidersKey) as String?) == 'true';
+
+  void setShowPlayerSideSliders(bool value) {
+    box.put(_showPlayerSideSlidersKey, value.toString());
+  }
+
+  bool get showNextEpisodeButton =>
+      (box.get(_showNextEpisodeButtonKey) as String?) != 'false';
+
+  void setShowNextEpisodeButton(bool value) {
+    box.put(_showNextEpisodeButtonKey, value.toString());
   }
 
   ThemeMode get theme {

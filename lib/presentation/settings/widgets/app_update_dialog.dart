@@ -128,7 +128,9 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
-                    'v${u.version} (build ${u.buildNumber})',
+                    u.buildNumber > 0
+                        ? 'v${u.version} (build ${u.buildNumber})'
+                        : 'v${u.version}',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,

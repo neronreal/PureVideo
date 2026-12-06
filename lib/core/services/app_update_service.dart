@@ -150,6 +150,7 @@ class GitHubReleaseItem {
   final int id;
   final String tagName;
   final String name;
+  final String body;
   final bool prerelease;
   final List<GitHubReleaseAssetItem> assets;
 
@@ -157,6 +158,7 @@ class GitHubReleaseItem {
     required this.id,
     required this.tagName,
     required this.name,
+    this.body = '',
     required this.prerelease,
     required this.assets,
   });
@@ -308,12 +310,12 @@ class AppUpdateService {
               name: r.name.isNotEmpty ? r.name : 'PureVideo ${r.tagName}',
               version: cleanVer,
               buildNumber: 0,
-              description: '',
+              description: r.body,
               channel: r.prerelease
                   ? AppUpdateChannel.dev
                   : AppUpdateChannel.release,
               sourceType: AppUpdateSourceType.releaseAsset,
-              sourceLabel: '${r.tagName} • ${asset.name}',
+              sourceLabel: '',
               downloadUrl: asset.browserDownloadUrl,
               isZip: asset.name.toLowerCase().endsWith('.zip'),
             );
@@ -504,6 +506,7 @@ class AppUpdateService {
         id: (rel['id'] as num?)?.toInt() ?? 0,
         tagName: (rel['tag_name'] ?? '').toString(),
         name: (rel['name'] ?? rel['tag_name'] ?? 'Release').toString(),
+        body: (rel['body'] ?? '').toString().trim(),
         prerelease: rel['prerelease'] == true,
         assets: assets,
       ));

@@ -1462,19 +1462,42 @@ class ResolveUrlService {
             );
             final masterBody = masterResp.data ?? '';
             if (masterBody.contains('#EXT-X-STREAM-INF')) {
+              final masterUri = Uri.tryParse(fullUrl);
               var plAudio = 'a1';
+              String? separateAudioUrl;
+              String? fallbackAudioUrl;
               final lines = masterBody.split(RegExp(r'\r?\n'));
               for (final line in lines) {
-                if (line.startsWith('#EXT-X-MEDIA:TYPE=AUDIO') &&
-                    (line.toLowerCase().contains('language="pl"') ||
-                        line.toLowerCase().contains('name="polski"'))) {
+                if (line.startsWith('#EXT-X-MEDIA:TYPE=AUDIO')) {
+                  final lowerLine = line.toLowerCase();
+                  final isPolishAudio = lowerLine.contains('language="pl"') ||
+                      lowerLine.contains('language="pol"') ||
+                      lowerLine.contains('name="pol"') ||
+                      lowerLine.contains('name="polski"');
                   final am = RegExp(r'index-(a\d+)\.m3u8').firstMatch(line);
-                  if (am != null) {
+                  if (am != null && isPolishAudio) {
                     plAudio = am.group(1)!;
-                    break;
+                  }
+                  final uriMatch = RegExp(r'URI="([^"]+)"').firstMatch(line);
+                  if (uriMatch != null) {
+                    final rawAudioUri = uriMatch.group(1)!.trim();
+                    final resolvedAudio = masterUri != null
+                        ? masterUri.resolve(rawAudioUri).toString()
+                        : (rawAudioUri.startsWith('http')
+                            ? rawAudioUri
+                            : '$origin${rawAudioUri.startsWith('/') ? rawAudioUri : '/$rawAudioUri'}');
+                    if (isPolishAudio && separateAudioUrl == null) {
+                      separateAudioUrl = resolvedAudio;
+                    } else if (lowerLine.contains('default=yes') &&
+                        fallbackAudioUrl == null) {
+                      fallbackAudioUrl = resolvedAudio;
+                    } else {
+                      fallbackAudioUrl ??= resolvedAudio;
+                    }
                   }
                 }
               }
+              separateAudioUrl ??= fallbackAudioUrl;
               final variants = <MapEntry<int, VideoSource>>[];
               for (int i = 0; i < lines.length; i++) {
                 final line = lines[i].trim();
@@ -1495,17 +1518,26 @@ class ResolveUrlService {
                   if (i + 1 < lines.length) {
                     var subPath = lines[i + 1].trim();
                     if (subPath.isNotEmpty && !subPath.startsWith('#')) {
+                      final usesMuxedAudio =
+                          RegExp(r'index-v\d+-a\d+\.m3u8').hasMatch(subPath);
                       subPath = subPath.replaceAllMapped(
                         RegExp(r'index-v(\d+)-a\d+\.m3u8'),
                         (m) => 'index-v${m.group(1)}-$plAudio.m3u8',
                       );
-                      final subUrl = subPath.startsWith('http')
-                          ? subPath
-                          : '$origin$subPath';
+                      final subUrl = masterUri != null
+                          ? masterUri.resolve(subPath).toString()
+                          : (subPath.startsWith('http')
+                              ? subPath
+                              : '$origin${subPath.startsWith('/') ? subPath : '/$subPath'}');
+                      final variantAudioUrl =
+                          (!usesMuxedAudio && line.contains('AUDIO='))
+                              ? separateAudioUrl
+                              : null;
                       variants.add(MapEntry(
                         width,
                         VideoSource(
                           url: subUrl,
+                          audioUrl: variantAudioUrl,
                           lang: link.lang,
                           quality: qual,
                           host: 'Vidneo ($qual)',

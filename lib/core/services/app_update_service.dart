@@ -217,7 +217,11 @@ class AppUpdateService {
 
   static int compareVersions(String a, String b) {
     List<int> parseParts(String v) {
-      final clean = v.split('+').first.replaceAll(RegExp(r'^v'), '').trim();
+      var clean = v.split('+').first.replaceAll(RegExp(r'^[vV]'), '').trim();
+      final compactMatch = RegExp(r'^1\.0(\d+)$').firstMatch(clean);
+      if (compactMatch != null) {
+        clean = '1.0.${compactMatch.group(1)}';
+      }
       return clean
           .split('.')
           .map((e) => int.tryParse(e.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0)

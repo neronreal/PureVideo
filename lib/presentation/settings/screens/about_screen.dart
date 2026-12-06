@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:purevideo/core/services/settings_service.dart';
 import 'package:purevideo/di/injection_container.dart';
 import 'package:purevideo/presentation/global/widgets/purevideo_logo.dart';
@@ -12,9 +13,32 @@ class AboutScreen extends StatefulWidget {
 }
 
 class _AboutScreenState extends State<AboutScreen> {
+  String _version = '';
   int _versionClickCount = 0;
   final int _requiredClicks = 7;
   final SettingsService _settingsService = getIt();
+
+  @override
+  void initState() {
+    super.initState();
+    _initPackageInfo();
+  }
+
+  Future<void> _initPackageInfo() async {
+    final info = await PackageInfo.fromPlatform();
+    if (!mounted) return;
+    setState(() {
+      _version = _formatDisplayVersion(info.version);
+    });
+  }
+
+  String _formatDisplayVersion(String raw) {
+    final parts = raw.split('.');
+    if (parts.length == 3 && parts[0] == '1' && parts[1] == '0') {
+      return '1.0${parts[2]}';
+    }
+    return raw;
+  }
 
   void _handleVersionTap() {
     setState(() {
@@ -87,7 +111,7 @@ class _AboutScreenState extends State<AboutScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Wersja v1.00',
+                        _version.isNotEmpty ? 'Wersja v$_version' : '',
                         style: textTheme.bodySmall?.copyWith(
                           color: colorScheme.onSurface.withValues(alpha: 0.5),
                         ),

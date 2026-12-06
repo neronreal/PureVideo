@@ -1534,7 +1534,7 @@ class ResolveUrlService {
         }
       }
 
-      // 0b. CDA.pl / ebd.cda.pl (manifest_apple HLS + ROT47 MP4 fallback)
+      // 0b. CDA.pl / ebd.cda.pl (direct MPD fMP4+audio, legacy MP4, HLS fallback)
       if (currentUrl.contains('cda.pl') || html.contains('player_data=')) {
         final pdMatch = RegExp(
           r'''player_data\s*=\s*(?:'([^']*)'|"([^"]*)")''',
@@ -1552,33 +1552,165 @@ class ResolveUrlService {
                 'Referer': 'https://ebd.cda.pl/',
                 'Origin': 'https://ebd.cda.pl',
               };
-              final appleUrl =
-                  (video['manifest_apple'] ?? '').toString().trim();
-              if (appleUrl.startsWith('http')) {
-                return [
-                  VideoSource(
-                    url: appleUrl,
-                    lang: link.lang,
-                    quality: link.quality.isNotEmpty ? link.quality : 'HD',
-                    host: 'CDA (HLS)',
-                    headers: cdaHeaders,
-                  ),
-                ];
+              final cdaSources = <VideoSource>[];
+              final seenCdaUrls = <String>{};
+              var bestQual = '';
+
+              final mpdUrl = (video['manifest'] ?? '').toString().trim();
+              if (mpdUrl.startsWith('http')) {
+                try {
+                  final mpdResp = await _extDio.get<String>(
+                    mpdUrl,
+                    options: Options(headers: cdaHeaders),
+                  );
+                  final mpdBody = mpdResp.data ?? '';
+                  if (mpdBody.contains('<AdaptationSet')) {
+                    final mpdBase = Uri.tryParse(mpdUrl);
+                    String? audioUrl;
+                    final videoEntries = <MapEntry<int, VideoSource>>[];
+                    final adaptSets = RegExp(
+                      r'<AdaptationSet\b[\s\S]*?</AdaptationSet>',
+                      caseSensitive: false,
+                    ).allMatches(mpdBody);
+
+                    for (final am in adaptSets) {
+                      final block = am.group(0)!;
+                      final lowerBlock = block.toLowerCase();
+                      final openTag = lowerBlock.split('>').first;
+                      final isAudio = openTag.contains('contenttype="audio"') ||
+                          lowerBlock.contains('mimetype="audio/');
+                      if (!isAudio) continue;
+                      final baseMatch = RegExp(
+                        r'<BaseURL[^>]*>([^<]+)</BaseURL>',
+                        caseSensitive: false,
+                      ).firstMatch(block);
+                      if (baseMatch != null) {
+                        final rawBase =
+                            _unescapeHtml(baseMatch.group(1)!.trim());
+                        if (rawBase.isNotEmpty) {
+                          audioUrl = mpdBase != null
+                              ? mpdBase.resolve(rawBase).toString()
+                              : rawBase;
+                          break;
+                        }
+                      }
+                    }
+
+                    for (final am in adaptSets) {
+                      final block = am.group(0)!;
+                      final lowerBlock = block.toLowerCase();
+                      final openTag = lowerBlock.split('>').first;
+                      final isVideo = openTag.contains('contenttype="video"') ||
+                          lowerBlock.contains('mimetype="video/');
+                      if (!isVideo) continue;
+
+                      final reps = RegExp(
+                        r'<Representation\b([\s\S]*?)</Representation>',
+                        caseSensitive: false,
+                      ).allMatches(block);
+                      for (final rm in reps) {
+                        final repBody = rm.group(1)!;
+                        final repAttrs = repBody.split('>').first;
+                        final baseMatch = RegExp(
+                          r'<BaseURL[^>]*>([^<]+)</BaseURL>',
+                          caseSensitive: false,
+                        ).firstMatch(repBody);
+                        if (baseMatch == null) continue;
+                        final rawBase =
+                            _unescapeHtml(baseMatch.group(1)!.trim());
+                        if (rawBase.isEmpty) continue;
+                        final videoUrl = mpdBase != null
+                            ? mpdBase.resolve(rawBase).toString()
+                            : rawBase;
+                        if (!videoUrl.startsWith('http') ||
+                            !seenCdaUrls.add(videoUrl)) {
+                          continue;
+                        }
+                        final hMatch = RegExp(r'height="(\d+)"',
+                                caseSensitive: false)
+                            .firstMatch(repAttrs);
+                        final bwMatch = RegExp(r'bandwidth="(\d+)"',
+                                caseSensitive: false)
+                            .firstMatch(repAttrs);
+                        final h = hMatch != null
+                            ? (int.tryParse(hMatch.group(1)!) ?? 0)
+                            : 0;
+                        final bw = bwMatch != null
+                            ? (int.tryParse(bwMatch.group(1)!) ?? 0)
+                            : 0;
+                        final qual = h >= 2100
+                            ? '2160p'
+                            : h >= 1000
+                                ? '1080p'
+                                : h >= 700
+                                    ? '720p'
+                                    : h >= 460
+                                        ? '480p'
+                                        : h >= 340
+                                            ? '360p'
+                                            : (link.quality.isNotEmpty
+                                                ? link.quality
+                                                : 'HD');
+                        final score = h > 0 ? h * 1000000 + bw : bw;
+                        videoEntries.add(MapEntry(
+                          score,
+                          VideoSource(
+                            url: videoUrl,
+                            audioUrl: audioUrl,
+                            lang: link.lang,
+                            quality: qual,
+                            host: 'CDA ($qual)',
+                            headers: cdaHeaders,
+                          ),
+                        ));
+                      }
+                    }
+
+                    if (videoEntries.isNotEmpty) {
+                      videoEntries.sort((a, b) => b.key.compareTo(a.key));
+                      cdaSources.addAll(videoEntries.map((e) => e.value));
+                      bestQual = videoEntries.first.value.quality;
+                    }
+                  }
+                } catch (_) {}
               }
+
               final encFile = (video['file'] ?? '').toString().trim();
               if (encFile.isNotEmpty) {
                 final mp4Url = _decodeCdaFile(encFile);
-                if (mp4Url.startsWith('http')) {
-                  return [
+                if (mp4Url.startsWith('http') && seenCdaUrls.add(mp4Url)) {
+                  cdaSources.add(
                     VideoSource(
                       url: mp4Url,
                       lang: link.lang,
-                      quality: link.quality.isNotEmpty ? link.quality : 'HD',
+                      quality: link.quality.isNotEmpty
+                          ? link.quality
+                          : (bestQual.isNotEmpty ? bestQual : 'HD'),
                       host: 'CDA',
                       headers: cdaHeaders,
                     ),
-                  ];
+                  );
                 }
+              }
+
+              final appleUrl =
+                  (video['manifest_apple'] ?? '').toString().trim();
+              if (appleUrl.startsWith('http') && seenCdaUrls.add(appleUrl)) {
+                cdaSources.add(
+                  VideoSource(
+                    url: appleUrl,
+                    lang: link.lang,
+                    quality: bestQual.isNotEmpty
+                        ? bestQual
+                        : (link.quality.isNotEmpty ? link.quality : 'HD'),
+                    host: 'CDA (HLS)',
+                    headers: cdaHeaders,
+                  ),
+                );
+              }
+
+              if (cdaSources.isNotEmpty) {
+                return cdaSources;
               }
             }
           } catch (_) {}

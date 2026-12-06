@@ -609,6 +609,150 @@ class ExtraSourcesService {
     return updated;
   }
 
+  Future<ExtraMediaEntry> updateLocalMediaLink({
+    required ExtraMediaEntry entry,
+    required String? oldUrl,
+    required String newUrl,
+    required String quality,
+    int oldSeasonNumber = 1,
+    int oldEpisodeNumber = 1,
+    int newSeasonNumber = 1,
+    int newEpisodeNumber = 1,
+  }) async {
+    final cleanUrl = newUrl.trim();
+    late ExtraMediaEntry updated;
+
+    if (!entry.isSeries) {
+      final prevIdx = oldUrl != null
+          ? entry.links.indexWhere((l) => l.url == oldUrl)
+          : -1;
+      final prevLang = prevIdx >= 0
+          ? entry.links[prevIdx].lang
+          : (entry.links.isNotEmpty ? entry.links.first.lang : 'PL');
+      final replacement = ExtraMediaLink(
+        url: cleanUrl,
+        lang: prevLang,
+        quality: quality,
+      );
+      final nextLinks = <ExtraMediaLink>[];
+      var inserted = false;
+      for (int i = 0; i < entry.links.length; i++) {
+        final l = entry.links[i];
+        if (i == prevIdx || (prevIdx < 0 && i == 0)) {
+          if (!inserted) {
+            nextLinks.add(replacement);
+            inserted = true;
+          }
+          continue;
+        }
+        if (l.url != cleanUrl) {
+          nextLinks.add(l);
+        }
+      }
+      if (!inserted) {
+        nextLinks.insert(0, replacement);
+      }
+      updated = ExtraMediaEntry(
+        id: entry.id,
+        title: entry.title,
+        posterUrl: entry.posterUrl,
+        description: entry.description,
+        category: entry.category,
+        isSeries: false,
+        links: nextLinks,
+      );
+    } else {
+      final seasonMap = <int, List<ExtraEpisodeEntry>>{};
+      for (final s in entry.seasons) {
+        seasonMap[s.number] = List<ExtraEpisodeEntry>.from(s.episodes);
+      }
+
+      var prevLang = 'PL';
+      var oldEpTitle = '';
+      if (oldUrl != null) {
+        final oldEps = seasonMap[oldSeasonNumber];
+        if (oldEps != null) {
+          final oldIdx = oldEps.indexWhere((e) => e.number == oldEpisodeNumber);
+          if (oldIdx >= 0) {
+            final oldEp = oldEps[oldIdx];
+            oldEpTitle = oldEp.title;
+            final linkIdx = oldEp.links.indexWhere((l) => l.url == oldUrl);
+            if (linkIdx >= 0) {
+              prevLang = oldEp.links[linkIdx].lang;
+            }
+            final remaining =
+                oldEp.links.where((l) => l.url != oldUrl).toList();
+            if (remaining.isEmpty) {
+              oldEps.removeAt(oldIdx);
+            } else {
+              oldEps[oldIdx] = ExtraEpisodeEntry(
+                number: oldEp.number,
+                title: oldEp.title,
+                links: remaining,
+              );
+            }
+            if (oldEps.isEmpty) {
+              seasonMap.remove(oldSeasonNumber);
+            }
+          }
+        }
+      }
+
+      final newLink = ExtraMediaLink(
+        url: cleanUrl,
+        lang: prevLang,
+        quality: quality,
+      );
+      final targetEps =
+          seasonMap.putIfAbsent(newSeasonNumber, () => <ExtraEpisodeEntry>[]);
+      final targetIdx =
+          targetEps.indexWhere((e) => e.number == newEpisodeNumber);
+      if (targetIdx >= 0) {
+        final targetEp = targetEps[targetIdx];
+        final mergedLinks = <ExtraMediaLink>[
+          newLink,
+          ...targetEp.links.where((l) => l.url != cleanUrl),
+        ];
+        targetEps[targetIdx] = ExtraEpisodeEntry(
+          number: newEpisodeNumber,
+          title: targetEp.title.isNotEmpty
+              ? targetEp.title
+              : 'Odcinek $newEpisodeNumber',
+          links: mergedLinks,
+        );
+      } else {
+        targetEps.add(ExtraEpisodeEntry(
+          number: newEpisodeNumber,
+          title: (newSeasonNumber == oldSeasonNumber &&
+                  newEpisodeNumber == oldEpisodeNumber &&
+                  oldEpTitle.isNotEmpty)
+              ? oldEpTitle
+              : 'Odcinek $newEpisodeNumber',
+          links: [newLink],
+        ));
+      }
+      targetEps.sort((a, b) => a.number.compareTo(b.number));
+
+      final sortedSeasons = seasonMap.entries
+          .map((e) => ExtraSeasonEntry(number: e.key, episodes: e.value))
+          .toList()
+        ..sort((a, b) => a.number.compareTo(b.number));
+
+      updated = ExtraMediaEntry(
+        id: entry.id,
+        title: entry.title,
+        posterUrl: entry.posterUrl,
+        description: entry.description,
+        category: entry.category,
+        isSeries: true,
+        seasons: sortedSeasons,
+      );
+    }
+
+    await addOrUpdateLocalMedia(updated);
+    return updated;
+  }
+
   Future<void> addOrUpdateLocalMedia(ExtraMediaEntry entry) async {
     final current = getLocalMedia().where((m) => m.id != entry.id).toList();
     current.add(entry);

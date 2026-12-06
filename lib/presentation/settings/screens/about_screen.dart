@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 import 'package:go_router/go_router.dart';
 import 'package:purevideo/core/services/settings_service.dart';
 import 'package:purevideo/di/injection_container.dart';
@@ -13,28 +12,9 @@ class AboutScreen extends StatefulWidget {
 }
 
 class _AboutScreenState extends State<AboutScreen> {
-  PackageInfo _packageInfo = PackageInfo(
-    appName: 'PureVideo',
-    packageName: 'io.github.majusss.purevideo',
-    version: '0.0.0',
-    buildNumber: '0',
-  );
   int _versionClickCount = 0;
   final int _requiredClicks = 7;
   final SettingsService _settingsService = getIt();
-
-  @override
-  void initState() {
-    super.initState();
-    _initPackageInfo();
-  }
-
-  Future<void> _initPackageInfo() async {
-    final info = await PackageInfo.fromPlatform();
-    setState(() {
-      _packageInfo = info;
-    });
-  }
 
   void _handleVersionTap() {
     setState(() {
@@ -95,23 +75,11 @@ class _AboutScreenState extends State<AboutScreen> {
               const SizedBox(height: 8),
               GestureDetector(
                 onTap: _handleVersionTap,
-                child: Column(
-                  children: [
-                    Text(
-                      'Wersja ${_packageInfo.version} (${_packageInfo.buildNumber})',
-                      style: textTheme.bodyLarge?.copyWith(
-                        color: colorScheme.onSurface.withValues(alpha: 0.7),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Fork by @neronreal',
-                      style: textTheme.bodyMedium?.copyWith(
-                        color: colorScheme.primary,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
+                child: Text(
+                  'Fork by @neronreal',
+                  style: textTheme.bodyLarge?.copyWith(
+                    color: colorScheme.onSurface.withValues(alpha: 0.7),
+                  ),
                 ),
               ),
               const SizedBox(height: 32),

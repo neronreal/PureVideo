@@ -16,6 +16,7 @@ class VideoSource {
   final String host;
   @HiveField(4)
   final Map<String, String>? headers;
+  final String? audioUrl;
 
   const VideoSource({
     required this.url,
@@ -23,11 +24,12 @@ class VideoSource {
     required this.quality,
     required this.host,
     this.headers,
+    this.audioUrl,
   });
 
   @override
   String toString() {
-    return 'VideoSource(url: $url, lang: $lang, quality: $quality, host: $host, headers: $headers)';
+    return 'VideoSource(url: $url, lang: $lang, quality: $quality, host: $host, headers: $headers, audioUrl: $audioUrl)';
   }
 }
 

@@ -33,6 +33,8 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
   late StreamSubscription<Duration?> _durationSubscription;
   late StreamSubscription<bool> _playingSubscription;
   late StreamSubscription<bool> _bufferingSubscription;
+  late StreamSubscription<Tracks> _tracksSubscription;
+  late StreamSubscription<String> _errorSubscription;
   StreamSubscription<MediaStatus>? _castStatusSubscription;
 
   Timer? _hideControlsTimer;
@@ -57,6 +59,10 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
   int _lastEmittedSecond = -1;
   Duration _latestPosition = Duration.zero;
   bool _localMediaOpened = false;
+  int _openGeneration = 0;
+  String? _pendingAudioUrl;
+  Duration? _pendingInitialSeek;
+  bool _applyingMediaSetup = false;
 
   PlayerBloc()
       : super(PlayerState(
@@ -174,10 +180,6 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       await nativePlayer.setProperty('cache-pause', 'yes');
       await nativePlayer.setProperty('cache-pause-initial', 'no');
       await nativePlayer.setProperty('cache-pause-wait', '1');
-      await nativePlayer.setProperty(
-        'stream-lavf-o',
-        'reconnect=1,reconnect_streamed=1,reconnect_delay_max=2',
-      );
       await nativePlayer.setProperty('framedrop', 'vo');
     } catch (_) {}
 
@@ -193,9 +195,27 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
 
     _durationSubscription = _player.stream.duration.listen((duration) {
       if (_isCastConnected || state.isCasting) return;
-      if (duration.inSeconds > 0 &&
-          duration.inSeconds != state.duration.inSeconds) {
-        add(UpdateDuration(duration: duration));
+      if (duration.inSeconds > 0) {
+        if (_pendingAudioUrl != null || _pendingInitialSeek != null) {
+          _applyPendingMediaSetup(_openGeneration);
+        }
+        if (duration.inSeconds != state.duration.inSeconds) {
+          add(UpdateDuration(duration: duration));
+        }
+      }
+    });
+
+    _tracksSubscription = _player.stream.tracks.listen((tracks) {
+      if (_isCastConnected || state.isCasting) return;
+      if ((_pendingAudioUrl != null || _pendingInitialSeek != null) &&
+          tracks.video.any((t) => t.id != 'auto' && t.id != 'no')) {
+        _applyPendingMediaSetup(_openGeneration);
+      }
+    });
+
+    _errorSubscription = _player.stream.error.listen((error) {
+      if (error.isNotEmpty) {
+        debugPrint('[PlayerBloc] media_kit error: $error');
       }
     });
 
@@ -237,8 +257,46 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       _bufferingSubscription.cancel();
     } catch (_) {}
     try {
+      _tracksSubscription.cancel();
+    } catch (_) {}
+    try {
+      _errorSubscription.cancel();
+    } catch (_) {}
+    try {
       _player.dispose();
     } catch (_) {}
+  }
+
+  Future<void> _applyPendingMediaSetup(int gen) async {
+    if (isClosed || gen != _openGeneration || _applyingMediaSetup) return;
+    final audioUrl = _pendingAudioUrl;
+    final initialSeek = _pendingInitialSeek;
+    if (audioUrl == null && initialSeek == null) return;
+
+    _applyingMediaSetup = true;
+    _pendingAudioUrl = null;
+    _pendingInitialSeek = null;
+
+    try {
+      if (audioUrl != null && audioUrl.isNotEmpty) {
+        debugPrint('[PlayerBloc] Attaching external audio: $audioUrl');
+        await _player.setAudioTrack(
+          AudioTrack.uri(
+            audioUrl,
+            title: 'Audio',
+            language: 'pl',
+          ),
+        );
+      }
+      if (!isClosed && gen == _openGeneration && initialSeek != null) {
+        debugPrint('[PlayerBloc] Deferred seek to ${initialSeek.inSeconds}s');
+        await _player.seek(initialSeek);
+      }
+    } catch (e) {
+      debugPrint('[PlayerBloc] Error in _applyPendingMediaSetup: $e');
+    } finally {
+      _applyingMediaSetup = false;
+    }
   }
 
   void _attachCastListeners() {
@@ -611,15 +669,75 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
         return;
       }
 
+      final openGen = ++_openGeneration;
+      _pendingAudioUrl = null;
+      _pendingInitialSeek = null;
+      _applyingMediaSetup = false;
+
+      if (_localMediaOpened) {
+        try {
+          await _player.stop();
+        } catch (_) {}
+        _localMediaOpened = false;
+      }
+
+      if (isClosed || openGen != _openGeneration) return;
+
+      final lowerUrl = event.source.url.toLowerCase();
+      final isSegmented =
+          lowerUrl.contains('.m3u8') || lowerUrl.contains('.mpd');
+      final pendingAudio = event.source.audioUrl?.trim();
+      final hasExternalAudio = pendingAudio != null && pendingAudio.isNotEmpty;
+      final resumeSec =
+          (watchedPosition != null && watchedPosition > 0) ? watchedPosition : 0;
+
+      try {
+        final dynamic nativePlayer = _player.platform;
+        if (isSegmented) {
+          await nativePlayer.setProperty(
+            'stream-lavf-o',
+            'reconnect_on_http_error=429,502,503,504,reconnect_delay_max=2',
+          );
+          await nativePlayer.setProperty(
+            'demuxer-lavf-o',
+            'http_persistent=0,http_multiple=0',
+          );
+        } else {
+          await nativePlayer.setProperty(
+            'stream-lavf-o',
+            'reconnect=1,reconnect_streamed=1,reconnect_delay_max=2',
+          );
+          await nativePlayer.setProperty('demuxer-lavf-o', '');
+        }
+      } catch (_) {}
+
+      if (isClosed || openGen != _openGeneration) return;
+
+      _pendingAudioUrl = hasExternalAudio ? pendingAudio : null;
+      _pendingInitialSeek = (resumeSec > 0 && (hasExternalAudio || isSegmented))
+          ? Duration(seconds: resumeSec)
+          : null;
+
       _localMediaOpened = true;
       await _player.open(
         Media(
           event.source.url,
           httpHeaders: headers,
-          start: Duration(seconds: watchedPosition ?? 0),
+          start: (!hasExternalAudio && !isSegmented && resumeSec > 0)
+              ? Duration(seconds: resumeSec)
+              : Duration.zero,
         ),
         play: true,
       );
+
+      if (!isClosed &&
+          openGen == _openGeneration &&
+          (_pendingAudioUrl != null || _pendingInitialSeek != null) &&
+          (_player.state.duration.inSeconds > 0 ||
+              _player.state.tracks.video
+                  .any((t) => t.id != 'auto' && t.id != 'no'))) {
+        _applyPendingMediaSetup(openGen);
+      }
 
       emit(state.copyWith(
         isBuffering: false,

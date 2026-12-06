@@ -719,7 +719,7 @@ class ResolveUrlService {
         if (s is Map) {
           final sUrl = (s['url'] ?? '').toString().trim();
           if (sUrl.startsWith('http')) {
-            final label = (s['label'] ?? link.quality).toString().trim();
+            var label = (s['label'] ?? link.quality).toString().trim();
             var directStreamUrl = sUrl;
             if (sUrl.contains('master.m3u8')) {
               try {
@@ -732,20 +732,58 @@ class ResolveUrlService {
                 );
                 final m3u8Body = m3u8Resp.data ?? '';
                 if (m3u8Body.contains('#EXT-X-STREAM-INF:')) {
+                  final hasSeparateAudio =
+                      m3u8Body.contains('#EXT-X-MEDIA:TYPE=AUDIO');
                   final lines = m3u8Body
                       .split('\n')
                       .map((l) => l.trim())
                       .where((l) => l.isNotEmpty)
                       .toList();
+                  int bestScore = -1;
+                  int bestHeight = 0;
+                  String? bestUrl;
                   for (int i = 0; i < lines.length - 1; i++) {
                     if (lines[i].startsWith('#EXT-X-STREAM-INF:') &&
                         !lines[i + 1].startsWith('#')) {
+                      final inf = lines[i];
+                      final resMatch =
+                          RegExp(r'RESOLUTION=(\d+)x(\d+)').firstMatch(inf);
+                      final bwMatch =
+                          RegExp(r'BANDWIDTH=(\d+)').firstMatch(inf);
+                      final h = resMatch != null
+                          ? (int.tryParse(resMatch.group(2)!) ?? 0)
+                          : 0;
+                      final w = resMatch != null
+                          ? (int.tryParse(resMatch.group(1)!) ?? 0)
+                          : 0;
+                      final bw = bwMatch != null
+                          ? (int.tryParse(bwMatch.group(1)!) ?? 0)
+                          : 0;
+                      final score = (h * 100000000) + (w * 10000) + (bw ~/ 1000);
                       final candidate = lines[i + 1];
-                      directStreamUrl = candidate.startsWith('http')
+                      final resolvedUrl = candidate.startsWith('http')
                           ? candidate
                           : Uri.parse(sUrl).resolve(candidate).toString();
-                      break;
+                      if (score > bestScore) {
+                        bestScore = score;
+                        bestHeight = h;
+                        bestUrl = resolvedUrl;
+                      }
                     }
+                  }
+                  if (!hasSeparateAudio && bestUrl != null) {
+                    directStreamUrl = bestUrl;
+                  }
+                  if (bestHeight > 0 &&
+                      !RegExp(r'\d{3,4}p', caseSensitive: false)
+                          .hasMatch(label)) {
+                    label = bestHeight >= 2100
+                        ? '2160p'
+                        : bestHeight >= 1000
+                            ? '1080p'
+                            : bestHeight >= 700
+                                ? '720p'
+                                : '${bestHeight}p';
                   }
                 }
               } catch (_) {}
@@ -1479,7 +1517,7 @@ class ResolveUrlService {
                 }
               }
               if (variants.isNotEmpty) {
-                variants.sort((a, b) => a.key.compareTo(b.key));
+                variants.sort((a, b) => b.key.compareTo(a.key));
                 return variants.map((e) => e.value).toList();
               }
             }
@@ -1903,6 +1941,38 @@ class ResolveUrlService {
     return const [];
   }
 
+  static int _qualityScore(VideoSource s) {
+    final q = '${s.quality} ${s.host}'.toLowerCase();
+    final isHevc =
+        q.contains('hevc') || q.contains('h265') || q.contains('h.265') || q.contains('x265');
+    if (q.contains('2160') || q.contains('4k') || q.contains('uhd')) {
+      return isHevc ? 2250 : 2200;
+    }
+    if (isHevc) {
+      return (q.contains('1080') || q.contains('fhd')) ? 1180 : 1150;
+    }
+    if (q.contains('1080') || q.contains('fhd') || q.contains('fullhd')) {
+      return 1080;
+    }
+    if (q.contains('720')) return 720;
+    if (q.contains('480')) return 480;
+    if (q.contains('360')) return 360;
+    if (q.contains('240')) return 240;
+    if (RegExp(r'\bhd\b').hasMatch(q)) return 650;
+    if (RegExp(r'\bsd\b').hasMatch(q)) return 400;
+    return 500;
+  }
+
+  static List<VideoSource> sortByQuality(List<VideoSource> sources) {
+    if (sources.length <= 1) return sources;
+    final indexed = sources.asMap().entries.toList()
+      ..sort((a, b) {
+        final cmp = _qualityScore(b.value).compareTo(_qualityScore(a.value));
+        return cmp != 0 ? cmp : a.key.compareTo(b.key);
+      });
+    return indexed.map((e) => e.value).toList();
+  }
+
   Future<List<VideoSource>> resolve(List<HostLink> urls) async {
     debugPrint('Resolving URLs: $urls');
     final seenUrls = <String>{};
@@ -1999,7 +2069,9 @@ class ResolveUrlService {
       }
     }
 
-    return nativeSources.where((s) => !s.host.contains('(Web)')).toList();
+    final filtered =
+        nativeSources.where((s) => !s.host.contains('(Web)')).toList();
+    return sortByQuality(filtered);
   }
 
   Future<bool> _waitForServer() async {

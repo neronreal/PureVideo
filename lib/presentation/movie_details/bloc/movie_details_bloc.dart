@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:purevideo/core/services/extra_sources_service.dart';
 import 'package:purevideo/core/services/merg_service.dart';
+import 'package:purevideo/core/services/resolve_url_service.dart';
 import 'package:purevideo/core/services/settings_service.dart';
 import 'package:purevideo/core/services/watched_service.dart';
 import 'package:purevideo/core/utils/supported_enum.dart';
@@ -226,7 +227,7 @@ class MovieDetailsBloc extends Bloc<MovieDetailsEvent, MovieDetailsState> {
                   ? 'custom://media_serial|${localCustom.id}'
                   : 'custom://media_film|${localCustom.id}',
             );
-            services.add(customDetails);
+            services.insert(0, customDetails);
           } catch (e) {
             debugPrint('Error loading local custom media: $e');
           }
@@ -382,10 +383,10 @@ class MovieDetailsBloc extends Bloc<MovieDetailsEvent, MovieDetailsState> {
       final newDirect = resolved.directUrls ?? const <VideoSource>[];
       final existingDirect = currentMovie.directUrls ?? const <VideoSource>[];
       final seenUrls = newDirect.map((s) => s.url).toSet();
-      final combinedDirect = <VideoSource>[
+      final combinedDirect = ResolveUrlService.sortByQuality(<VideoSource>[
         ...newDirect,
         ...existingDirect.where((s) => !seenUrls.contains(s.url)),
-      ];
+      ]);
       final updatedMovie = MovieDetailsModel(
         services: updatedServices,
         filmwebInfo: currentMovie.filmwebInfo,

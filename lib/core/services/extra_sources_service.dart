@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:pointycastle/digests/sha256.dart';
+import 'package:purevideo/core/services/merg_service.dart';
 import 'package:purevideo/core/services/secure_storage_service.dart';
 import 'package:purevideo/core/services/settings_service.dart';
 import 'package:purevideo/di/injection_container.dart';
@@ -525,6 +526,87 @@ class ExtraSourcesService {
       return 'Obsługiwane są obecnie linki z cda.pl oraz vider.info.';
     }
     return null;
+  }
+
+  static String localMediaIdFor(String title, bool isSeries) {
+    final norm = MergeService.normalizeTitle(title);
+    final safe = norm.isEmpty ? title.trim().toLowerCase() : norm;
+    return 'local_${safe}_${isSeries ? 's' : 'm'}';
+  }
+
+  ExtraMediaEntry? findMatchingLocalMedia(String title, bool isSeries) {
+    final targetNorm = MergeService.normalizeTitle(title);
+    if (targetNorm.isEmpty) return null;
+    for (final m in getLocalMedia()) {
+      if (m.isSeries == isSeries &&
+          MergeService.normalizeTitle(m.title) == targetNorm) {
+        return m;
+      }
+    }
+    return null;
+  }
+
+  Future<ExtraMediaEntry> addCustomLinkToMedia({
+    required String title,
+    required String posterUrl,
+    required String description,
+    required bool isSeries,
+    required String url,
+    required String quality,
+    int seasonNumber = 1,
+    int episodeNumber = 1,
+  }) async {
+    final cleanUrl = url.trim();
+    final newLink = ExtraMediaLink(
+      url: cleanUrl,
+      lang: 'PL',
+      quality: quality,
+    );
+    final existing = findMatchingLocalMedia(title, isSeries);
+    late ExtraMediaEntry updated;
+
+    if (!isSeries) {
+      final links = <ExtraMediaLink>[
+        newLink,
+        if (existing != null)
+          ...existing.links.where((l) => l.url != cleanUrl),
+      ];
+      updated = ExtraMediaEntry(
+        id: existing?.id ?? localMediaIdFor(title, false),
+        title: (existing?.title.isNotEmpty == true) ? existing!.title : title,
+        posterUrl: (existing?.posterUrl.isNotEmpty == true)
+            ? existing!.posterUrl
+            : posterUrl,
+        description: (existing?.description.isNotEmpty == true)
+            ? existing!.description
+            : description,
+        category: existing?.category ?? 'Popularne filmy',
+        isSeries: false,
+        links: links,
+      );
+    } else {
+      final base = existing ??
+          ExtraMediaEntry(
+            id: localMediaIdFor(title, true),
+            title: title,
+            posterUrl: posterUrl,
+            description: description,
+            category: 'Popularne seriale',
+            isSeries: true,
+          );
+      updated = base.mergeSeriesEpisode(
+        seasonNumber: seasonNumber,
+        episodeNumber: episodeNumber,
+        episodeTitle: 'Odcinek $episodeNumber',
+        newLinks: [newLink],
+      );
+    }
+
+    if (!_settings.extraSourcesEnabled) {
+      _settings.setExtraSourcesEnabled(true);
+    }
+    await addOrUpdateLocalMedia(updated);
+    return updated;
   }
 
   Future<void> addOrUpdateLocalMedia(ExtraMediaEntry entry) async {

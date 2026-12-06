@@ -2,10 +2,12 @@ import 'dart:async';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:purevideo/core/services/extra_sources_service.dart';
 import 'package:purevideo/core/services/merg_service.dart';
 import 'package:purevideo/core/services/settings_service.dart';
 import 'package:purevideo/core/services/watched_service.dart';
 import 'package:purevideo/core/utils/supported_enum.dart';
+import 'package:purevideo/data/models/link_model.dart';
 import 'package:purevideo/data/models/movie_model.dart';
 import 'package:purevideo/data/repositories/auth_repository.dart';
 import 'package:purevideo/data/repositories/search_repository.dart';
@@ -30,6 +32,7 @@ class MovieDetailsBloc extends Bloc<MovieDetailsEvent, MovieDetailsState> {
     on<ScrapeVideoUrls>(_onScrapeVideoUrls);
     on<SelectSeason>(_onSelectSeason);
     on<UpdateWatchedStatus>(_onUpdateWatchedStatus);
+    on<AddCustomVideoLink>(_onAddCustomVideoLink);
   }
 
   Future<void> _onLoadFilmwebMovieDetails(
@@ -210,6 +213,26 @@ class MovieDetailsBloc extends Bloc<MovieDetailsEvent, MovieDetailsState> {
         throw Exception('Nie udało się pobrać szczegółów z żadnego serwisu');
       }
 
+      if (settingsService.extraSourcesEnabled &&
+          !services.any((s) => s.service == SupportedService.custom)) {
+        final ref = services.first;
+        final localCustom = getIt<ExtraSourcesService>()
+            .findMatchingLocalMedia(ref.title, ref.isSeries);
+        final customRepo = _movieRepositories[SupportedService.custom];
+        if (localCustom != null && customRepo != null) {
+          try {
+            final customDetails = await customRepo.getMovieDetails(
+              localCustom.isSeries
+                  ? 'custom://media_serial|${localCustom.id}'
+                  : 'custom://media_film|${localCustom.id}',
+            );
+            services.add(customDetails);
+          } catch (e) {
+            debugPrint('Error loading local custom media: $e');
+          }
+        }
+      }
+
       final MovieDetailsModel movie = MovieDetailsModel(services: services);
       try {
         FirebaseAnalytics.instance
@@ -300,5 +323,82 @@ class MovieDetailsBloc extends Bloc<MovieDetailsEvent, MovieDetailsState> {
   Future<void> _onUpdateWatchedStatus(
       UpdateWatchedStatus event, Emitter<MovieDetailsState> emit) async {
     emit(state.copyWith(watched: event.watched));
+  }
+
+  Future<void> _onAddCustomVideoLink(
+      AddCustomVideoLink event, Emitter<MovieDetailsState> emit) async {
+    final currentMovie = state.movie;
+    if (currentMovie == null) return;
+
+    final extraSources = getIt<ExtraSourcesService>();
+    final entry = await extraSources.addCustomLinkToMedia(
+      title: currentMovie.title,
+      posterUrl: currentMovie.imageUrl,
+      description: currentMovie.description,
+      isSeries: currentMovie.isSeries,
+      url: event.url,
+      quality: event.quality,
+      seasonNumber: event.seasonNumber,
+      episodeNumber: event.episodeNumber,
+    );
+
+    final customRepo = _movieRepositories[SupportedService.custom];
+    if (customRepo == null) return;
+    final customDetails = await customRepo.getMovieDetails(
+      entry.isSeries
+          ? 'custom://media_serial|${entry.id}'
+          : 'custom://media_film|${entry.id}',
+    );
+
+    final updatedServices = <ServiceMovieDetailsModel>[
+      customDetails,
+      ...currentMovie.services
+          .where((s) => s.service != SupportedService.custom),
+    ];
+
+    if (!currentMovie.isSeries) {
+      final probeModel = MovieDetailsModel(
+        services: [
+          ServiceMovieDetailsModel(
+            service: SupportedService.custom,
+            url: customDetails.url,
+            title: customDetails.title,
+            description: customDetails.description,
+            imageUrl: customDetails.imageUrl,
+            isSeries: false,
+            videoUrls: [
+              HostLink(
+                url: event.url.trim(),
+                lang: 'PL',
+                quality: event.quality,
+              ),
+            ],
+          ),
+        ],
+      );
+      final resolved = await _videoSourceRepository
+          .scrapeVideoUrls(probeModel)
+          .timeout(const Duration(seconds: 25), onTimeout: () => probeModel);
+      final newDirect = resolved.directUrls ?? const <VideoSource>[];
+      final existingDirect = currentMovie.directUrls ?? const <VideoSource>[];
+      final seenUrls = newDirect.map((s) => s.url).toSet();
+      final combinedDirect = <VideoSource>[
+        ...newDirect,
+        ...existingDirect.where((s) => !seenUrls.contains(s.url)),
+      ];
+      final updatedMovie = MovieDetailsModel(
+        services: updatedServices,
+        filmwebInfo: currentMovie.filmwebInfo,
+        directUrls: combinedDirect,
+      );
+      emit(state.copyWith(movie: updatedMovie, isLoaded: true));
+    } else {
+      final updatedMovie = MovieDetailsModel(
+        services: updatedServices,
+        filmwebInfo: currentMovie.filmwebInfo,
+        directUrls: currentMovie.directUrls,
+      );
+      emit(state.copyWith(movie: updatedMovie, isLoaded: true));
+    }
   }
 }

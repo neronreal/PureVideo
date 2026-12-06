@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:purevideo/core/services/extra_sources_service.dart';
 import 'package:purevideo/core/services/merg_service.dart';
 import 'package:purevideo/core/services/settings_service.dart';
 import 'package:purevideo/core/services/watched_service.dart';
@@ -198,6 +199,148 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
         queryParameters: qp,
       );
     }
+  }
+
+  Future<void> _showAddCustomLinkDialog(
+    BuildContext context,
+    MovieDetailsState state,
+  ) async {
+    final movie = state.movie;
+    if (movie == null) return;
+
+    final bloc = context.read<MovieDetailsBloc>();
+    final urlCtrl = TextEditingController();
+    final seasonCtrl = TextEditingController(
+      text: (state.currentSeason?.number ?? 1).toString(),
+    );
+    final epNum = state.watched?.lastWatchedEpisode?.watchedEpisode.episode.number ??
+        (state.episodes.isNotEmpty ? state.episodes.first.number : 1);
+    final episodeCtrl = TextEditingController(text: epNum.toString());
+    String selectedQuality = 'HEVC';
+    String? errMsg;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) => AlertDialog(
+          backgroundColor: const Color(0xFF1A1A1A),
+          title: const Text(
+            'Dodaj własny link',
+            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: urlCtrl,
+                  autofocus: true,
+                  keyboardType: TextInputType.url,
+                  style: const TextStyle(color: Colors.white),
+                  decoration: const InputDecoration(
+                    labelText: 'URL filmu (cda.pl lub vider.info)',
+                    hintText: 'https://vider.info/... lub https://cda.pl/...',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  value: selectedQuality,
+                  dropdownColor: const Color(0xFF262626),
+                  style: const TextStyle(color: Colors.white),
+                  decoration: const InputDecoration(
+                    labelText: 'Jakość',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                  items: const ['HEVC', '1080p', '720p', '480p']
+                      .map((q) => DropdownMenuItem(value: q, child: Text(q)))
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) {
+                      setDlgState(() => selectedQuality = v);
+                    }
+                  },
+                ),
+                if (movie.isSeries) ...[
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: seasonCtrl,
+                          keyboardType: TextInputType.number,
+                          style: const TextStyle(color: Colors.white),
+                          decoration: const InputDecoration(
+                            labelText: 'Sezon',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextField(
+                          controller: episodeCtrl,
+                          keyboardType: TextInputType.number,
+                          style: const TextStyle(color: Colors.white),
+                          decoration: const InputDecoration(
+                            labelText: 'Odcinek',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+                if (errMsg != null) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    errMsg!,
+                    style: const TextStyle(color: _kNetflixRed, fontSize: 12.5),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Anuluj'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: _kNetflixRed),
+              onPressed: () {
+                final rawUrl = urlCtrl.text.trim();
+                final err = ExtraSourcesService.validateVideoLinkUrl(rawUrl);
+                if (err != null) {
+                  setDlgState(() => errMsg = err);
+                  return;
+                }
+                final sNum = int.tryParse(seasonCtrl.text.trim()) ?? 1;
+                final eNum = int.tryParse(episodeCtrl.text.trim()) ?? 1;
+                bloc.add(AddCustomVideoLink(
+                  url: rawUrl,
+                  quality: selectedQuality,
+                  seasonNumber: sNum < 1 ? 1 : sNum,
+                  episodeNumber: eNum < 1 ? 1 : eNum,
+                ));
+                Navigator.of(ctx).pop();
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('Dodano link ($selectedQuality)'),
+                    duration: const Duration(seconds: 2),
+                  ),
+                );
+              },
+              child: const Text('Dodaj'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _buildSourceBadge(String text, Color bg, Color fg) {
@@ -812,9 +955,12 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
                                     backgroundColor: Colors.black54,
                                     child: IconButton(
                                       focusColor: Colors.white24,
-                                      icon: const Icon(Icons.search,
+                                      tooltip: 'Dodaj własny link',
+                                      icon: const Icon(Icons.add,
                                           color: Colors.white),
-                                      onPressed: () => context.go('/search'),
+                                      onPressed: () =>
+                                          _showAddCustomLinkDialog(
+                                              context, state),
                                     ),
                                   ),
                                 ],
@@ -1127,9 +1273,11 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
                               CircleAvatar(
                                 backgroundColor: Colors.black54,
                                 child: IconButton(
-                                  icon: const Icon(Icons.search,
+                                  tooltip: 'Dodaj własny link',
+                                  icon: const Icon(Icons.add,
                                       color: Colors.white),
-                                  onPressed: () => context.go('/search'),
+                                  onPressed: () =>
+                                      _showAddCustomLinkDialog(context, state),
                                 ),
                               ),
                             ],

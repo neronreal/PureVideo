@@ -894,53 +894,6 @@ class _HomeScreenState extends State<HomeScreen> {
                           ],
                         ),
                       ),
-                      if (!isWide)
-                        Positioned(
-                          right: 16,
-                          bottom: 16,
-                          child: TvFocusable(
-                            borderRadius: BorderRadius.circular(28),
-                            onTap: () {
-                              final randomMovie = pool[
-                                  DateTime.now().millisecondsSinceEpoch %
-                                      pool.length];
-                              context.pushNamed(
-                                'movie_details_plain',
-                                extra: randomMovie,
-                              );
-                            },
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 16, vertical: 10),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(28),
-                                boxShadow: const [
-                                  BoxShadow(
-                                    color: Colors.black54,
-                                    blurRadius: 10,
-                                  ),
-                                ],
-                              ),
-                              child: const Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(Icons.shuffle,
-                                      color: _kNetflixRed, size: 20),
-                                  SizedBox(width: 8),
-                                  Text(
-                                    'Odtwórz losowo',
-                                    style: TextStyle(
-                                      color: Colors.black,
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 13.5,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
                     ],
                   );
                 },

@@ -102,3 +102,20 @@ class UpdateWatchedStatus extends MovieDetailsEvent {
   @override
   List<Object?> get props => [watched];
 }
+
+class AddCustomVideoLink extends MovieDetailsEvent {
+  final String url;
+  final String quality;
+  final int seasonNumber;
+  final int episodeNumber;
+
+  const AddCustomVideoLink({
+    required this.url,
+    required this.quality,
+    this.seasonNumber = 1,
+    this.episodeNumber = 1,
+  });
+
+  @override
+  List<Object?> get props => [url, quality, seasonNumber, episodeNumber];
+}

@@ -48,7 +48,8 @@ class _PureVideoMarkPainter extends CustomPainter {
     final sx = size.width / 62.0;
     final sy = size.height / 72.0;
     final scale = sx < sy ? sx : sy;
-    final dx = (size.width - 62.0 * scale) / 2.0 - 27.0 * scale;
+    // Optical centering: shift P slightly right (+2.5%) to balance left stem weight
+    final dx = (size.width - 62.0 * scale) / 2.0 - 24.5 * scale;
     final dy = (size.height - 72.0 * scale) / 2.0 - 18.0 * scale;
 
     canvas.save();

@@ -730,12 +730,26 @@ class _PlayerViewState extends State<PlayerView> {
                 )
               else
                 RepaintBoundary(
-                  child: Video(
-                    controller: bloc.controller,
-                    controls: NoVideoControls,
-                    fit: state.isImersive ? BoxFit.cover : BoxFit.contain,
-                    wakelock: true,
-                  ),
+                  child: state.isImersive
+                      ? Video(
+                          controller: bloc.controller,
+                          controls: NoVideoControls,
+                          fit: BoxFit.cover,
+                          wakelock: true,
+                        )
+                      : SafeArea(
+                          child: Center(
+                            child: AspectRatio(
+                              aspectRatio: 16 / 9,
+                              child: Video(
+                                controller: bloc.controller,
+                                controls: NoVideoControls,
+                                fit: BoxFit.contain,
+                                wakelock: true,
+                              ),
+                            ),
+                          ),
+                        ),
                 ),
               RepaintBoundary(
                 child: SafeArea(

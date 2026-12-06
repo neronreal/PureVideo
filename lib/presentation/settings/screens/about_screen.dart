@@ -56,45 +56,52 @@ class _AboutScreenState extends State<AboutScreen> {
         title: const Text('O aplikacji'),
         centerTitle: true,
       ),
-      body: SingleChildScrollView(
-        child: Padding(
-          padding: const EdgeInsets.all(16.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              const SizedBox(height: 24),
-              const Hero(
-                tag: 'app_logo',
-                child: PureVideoMark(
-                  size: 112,
-                  withDarkTile: true,
-                ),
-              ),
-              const SizedBox(height: 20),
-              const PureVideoWordmark(height: 32),
-              const SizedBox(height: 8),
-              GestureDetector(
-                onTap: _handleVersionTap,
-                child: Text(
-                  'Fork by @neronreal',
-                  style: textTheme.bodyLarge?.copyWith(
-                    color: colorScheme.onSurface.withValues(alpha: 0.7),
+      body: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.all(16.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                const SizedBox(height: 24),
+                const Hero(
+                  tag: 'app_logo',
+                  child: PureVideoMark(
+                    size: 112,
+                    withDarkTile: true,
                   ),
                 ),
-              ),
-              const SizedBox(height: 32),
-              _buildInfoSection(context),
-              const SizedBox(height: 24),
-              _buildLicenseSection(context),
-              const SizedBox(height: 24),
-              Text(
-                'majusss 2025',
-                style: textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onSurface.withValues(alpha: 0.5),
+                const SizedBox(height: 20),
+                const PureVideoWordmark(height: 32),
+                const SizedBox(height: 8),
+                GestureDetector(
+                  onTap: _handleVersionTap,
+                  child: Column(
+                    children: [
+                      Text(
+                        'Fork by @neronreal',
+                        style: textTheme.bodyLarge?.copyWith(
+                          color: colorScheme.onSurface.withValues(alpha: 0.7),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Wersja v1.00',
+                        style: textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurface.withValues(alpha: 0.5),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(height: 16),
-            ],
+                const SizedBox(height: 32),
+                _buildInfoSection(context),
+                const SizedBox(height: 24),
+                _buildLicenseSection(context),
+                const SizedBox(height: 24),
+              ],
+            ),
           ),
         ),
       ),

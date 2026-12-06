@@ -285,6 +285,39 @@ class AppUpdateService {
         chosen = rel;
       }
 
+      if (chosen == null) {
+        try {
+          final releases = await fetchGitHubReleases();
+          for (final r in releases) {
+            if (r.prerelease && !isAdmin) continue;
+            final cleanVer = r.tagName.replaceFirst(RegExp(r'^[vV]'), '').trim();
+            if (cleanVer.isEmpty ||
+                compareVersions(cleanVer, installedVersion) <= 0) {
+              continue;
+            }
+            final asset = r.assets.firstWhere(
+              (a) => a.name.toLowerCase().endsWith('.apk'),
+              orElse: () => r.assets.first,
+            );
+            chosen = AppUpdateInfo(
+              id: r.tagName,
+              name: r.name.isNotEmpty ? r.name : 'PureVideo ${r.tagName}',
+              version: cleanVer,
+              buildNumber: 0,
+              description: '',
+              channel: r.prerelease
+                  ? AppUpdateChannel.dev
+                  : AppUpdateChannel.release,
+              sourceType: AppUpdateSourceType.releaseAsset,
+              sourceLabel: '${r.tagName} • ${asset.name}',
+              downloadUrl: asset.browserDownloadUrl,
+              isZip: asset.name.toLowerCase().endsWith('.zip'),
+            );
+            break;
+          }
+        } catch (_) {}
+      }
+
       availableUpdate.value = chosen;
       return chosen;
     } catch (e) {

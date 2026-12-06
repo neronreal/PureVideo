@@ -1499,12 +1499,13 @@ class ResolveUrlService {
       // 0b. CDA.pl / ebd.cda.pl (manifest_apple HLS + ROT47 MP4 fallback)
       if (currentUrl.contains('cda.pl') || html.contains('player_data=')) {
         final pdMatch = RegExp(
-          r'''player_data=['"]([^'"]+)['"]''',
+          r'''player_data\s*=\s*(?:'([^']*)'|"([^"]*)")''',
           caseSensitive: false,
         ).firstMatch(html);
-        if (pdMatch != null) {
+        final rawPd = pdMatch?.group(1) ?? pdMatch?.group(2);
+        if (rawPd != null && rawPd.isNotEmpty) {
           try {
-            final rawJson = _unescapeHtml(pdMatch.group(1)!);
+            final rawJson = _unescapeHtml(rawPd);
             final pd = jsonDecode(rawJson);
             if (pd is Map && pd['video'] is Map) {
               final video = pd['video'] as Map;

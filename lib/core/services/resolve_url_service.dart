@@ -721,6 +721,7 @@ class ResolveUrlService {
           if (sUrl.startsWith('http')) {
             var label = (s['label'] ?? link.quality).toString().trim();
             var directStreamUrl = sUrl;
+            String? externalAudioUrl;
             if (sUrl.contains('master.m3u8')) {
               try {
                 final m3u8Resp = await _extDio.get<String>(
@@ -732,6 +733,7 @@ class ResolveUrlService {
                 );
                 final m3u8Body = m3u8Resp.data ?? '';
                 if (m3u8Body.contains('#EXT-X-STREAM-INF:')) {
+                  final masterUri = Uri.tryParse(sUrl);
                   final hasSeparateAudio =
                       m3u8Body.contains('#EXT-X-MEDIA:TYPE=AUDIO');
                   final lines = m3u8Body
@@ -739,23 +741,61 @@ class ResolveUrlService {
                       .map((l) => l.trim())
                       .where((l) => l.isNotEmpty)
                       .toList();
+
+                  String? plAudioId;
+                  String? plAudioUri;
+                  String? defaultAudioId;
+                  String? defaultAudioUri;
+                  for (final l in lines) {
+                    if (!l.startsWith('#EXT-X-MEDIA:TYPE=AUDIO')) continue;
+                    final lowerL = l.toLowerCase();
+                    final isPl = lowerL.contains('language="pl"') ||
+                        lowerL.contains('language="pol"') ||
+                        lowerL.contains('name="pol"') ||
+                        lowerL.contains('name="polski"');
+                    final isDef = lowerL.contains('default=yes');
+                    final uriMatch = RegExp(r'URI="([^"]+)"').firstMatch(l);
+                    if (uriMatch == null) continue;
+                    final rawAUri = uriMatch.group(1)!.trim();
+                    final resolvedAUri = masterUri != null
+                        ? masterUri.resolve(rawAUri).toString()
+                        : (rawAUri.startsWith('http')
+                            ? rawAUri
+                            : Uri.parse(sUrl).resolve(rawAUri).toString());
+                    final am = RegExp(r'index-(a\d+)\.m3u8').firstMatch(rawAUri);
+                    if (isPl && plAudioUri == null) {
+                      plAudioUri = resolvedAUri;
+                      plAudioId = am?.group(1);
+                    } else if (isDef && defaultAudioUri == null) {
+                      defaultAudioUri = resolvedAUri;
+                      defaultAudioId = am?.group(1);
+                    } else if (defaultAudioUri == null) {
+                      defaultAudioUri = resolvedAUri;
+                      defaultAudioId = am?.group(1);
+                    }
+                  }
+                  final chosenAudioId = plAudioId ?? defaultAudioId;
+                  final chosenAudioUri = plAudioUri ?? defaultAudioUri;
+
                   int bestScore = -1;
+                  int bestWidth = 0;
                   int bestHeight = 0;
                   String? bestUrl;
+                  String? bestInf;
                   for (int i = 0; i < lines.length - 1; i++) {
                     if (lines[i].startsWith('#EXT-X-STREAM-INF:') &&
                         !lines[i + 1].startsWith('#')) {
                       final inf = lines[i];
                       final resMatch =
                           RegExp(r'RESOLUTION=(\d+)x(\d+)').firstMatch(inf);
-                      final bwMatch =
-                          RegExp(r'BANDWIDTH=(\d+)').firstMatch(inf);
                       final h = resMatch != null
                           ? (int.tryParse(resMatch.group(2)!) ?? 0)
                           : 0;
                       final w = resMatch != null
                           ? (int.tryParse(resMatch.group(1)!) ?? 0)
                           : 0;
+                      final bwMatch =
+                          RegExp(r'BANDWIDTH=(\d+)').firstMatch(inf);
                       final bw = bwMatch != null
                           ? (int.tryParse(bwMatch.group(1)!) ?? 0)
                           : 0;
@@ -766,22 +806,38 @@ class ResolveUrlService {
                           : Uri.parse(sUrl).resolve(candidate).toString();
                       if (score > bestScore) {
                         bestScore = score;
+                        bestWidth = w;
                         bestHeight = h;
                         bestUrl = resolvedUrl;
+                        bestInf = inf;
                       }
                     }
                   }
-                  if (!hasSeparateAudio && bestUrl != null) {
+                  if (bestUrl != null) {
                     directStreamUrl = bestUrl;
+                    final muxedMatch =
+                        RegExp(r'index-v\d+-(a\d+)\.m3u8').firstMatch(bestUrl);
+                    if (muxedMatch != null) {
+                      final muxedAudioId = muxedMatch.group(1);
+                      if (chosenAudioId != null &&
+                          chosenAudioId != muxedAudioId &&
+                          chosenAudioUri != null) {
+                        externalAudioUrl = chosenAudioUri;
+                      }
+                    } else if (hasSeparateAudio &&
+                        (bestInf ?? '').contains('AUDIO=') &&
+                        chosenAudioUri != null) {
+                      externalAudioUrl = chosenAudioUri;
+                    }
                   }
-                  if (bestHeight > 0 &&
+                  if ((bestWidth > 0 || bestHeight > 0) &&
                       !RegExp(r'\d{3,4}p', caseSensitive: false)
                           .hasMatch(label)) {
-                    label = bestHeight >= 2100
+                    label = (bestWidth >= 3800 || bestHeight >= 2100)
                         ? '2160p'
-                        : bestHeight >= 1000
+                        : (bestWidth >= 1900 || bestHeight >= 1000)
                             ? '1080p'
-                            : bestHeight >= 700
+                            : (bestWidth >= 1200 || bestHeight >= 700)
                                 ? '720p'
                                 : '${bestHeight}p';
                   }
@@ -790,6 +846,7 @@ class ResolveUrlService {
             }
             out.add(VideoSource(
               url: directStreamUrl,
+              audioUrl: externalAudioUrl,
               lang: link.lang,
               quality: label.isEmpty ? 'HD' : label,
               host: label.isEmpty ? 'Byse' : 'Byse ($label)',

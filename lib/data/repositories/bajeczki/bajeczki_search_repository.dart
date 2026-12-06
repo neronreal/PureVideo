@@ -9,8 +9,8 @@ class BajeczkiSearchRepository implements SearchRepository {
     if (q.isEmpty) return const [];
     return BajeczkiMovieRepository.queryCatalog(
       query: q,
-      moviesLimit: 60,
-      showsLimit: 60,
+      moviesLimit: 25,
+      showsLimit: 25,
     );
   }
 }

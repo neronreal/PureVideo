@@ -33,7 +33,7 @@ extension SupportedServiceExtension on SupportedService {
         SupportedService.filman => 'Filman.cc (wycofany)',
         SupportedService.obejrzyjto => 'Obejrzyj.to',
         SupportedService.ekino => 'Ekino.ws',
-        SupportedService.docchi => 'Docchi.pl (Anime)',
+        SupportedService.docchi => 'Docchi.pl',
         SupportedService.bajeczki => 'Bajeczki24.pl',
         SupportedService.custom => 'Źródła dodatkowe',
       };

@@ -17,6 +17,7 @@ class VideoSource {
   @HiveField(4)
   final Map<String, String>? headers;
   final String? audioUrl;
+  final String? sourceName;
 
   const VideoSource({
     required this.url,
@@ -25,11 +26,51 @@ class VideoSource {
     required this.host,
     this.headers,
     this.audioUrl,
+    this.sourceName,
   });
+
+  VideoSource copyWith({
+    String? url,
+    String? lang,
+    String? quality,
+    String? host,
+    Map<String, String>? headers,
+    String? audioUrl,
+    String? sourceName,
+  }) {
+    return VideoSource(
+      url: url ?? this.url,
+      lang: lang ?? this.lang,
+      quality: quality ?? this.quality,
+      host: host ?? this.host,
+      headers: headers ?? this.headers,
+      audioUrl: audioUrl ?? this.audioUrl,
+      sourceName: sourceName ?? this.sourceName,
+    );
+  }
+
+  String formatPickerTitle(int idx) {
+    final cleanHost = host
+        .replaceAll('(Web)', '')
+        .replaceAll(
+          RegExp(
+            r'\s*\((?:2160p|1440p|1080p|720p|480p|360p|240p|4k|uhd|fhd|hd|sd|auto|hls)\)',
+            caseSensitive: false,
+          ),
+          '',
+        )
+        .trim();
+    final hostLabel = cleanHost.isNotEmpty ? cleanHost : 'Wideo';
+    final src = sourceName?.trim() ?? '';
+    if (src.isNotEmpty) {
+      return '$src • $hostLabel';
+    }
+    return 'Link #${idx + 1} • $hostLabel';
+  }
 
   @override
   String toString() {
-    return 'VideoSource(url: $url, lang: $lang, quality: $quality, host: $host, headers: $headers, audioUrl: $audioUrl)';
+    return 'VideoSource(url: $url, lang: $lang, quality: $quality, host: $host, headers: $headers, audioUrl: $audioUrl, sourceName: $sourceName)';
   }
 }
 

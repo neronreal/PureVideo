@@ -428,8 +428,6 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
                     itemBuilder: (context, idx) {
                       final s = sources[idx];
                       final isWeb = s.host.contains('(Web)');
-                      final cleanHost =
-                          s.host.replaceAll('(Web)', '').trim();
                       final lang = s.lang.trim().isEmpty ? 'PL' : s.lang.trim();
                       final qual =
                           s.quality.trim().isEmpty ? 'HD' : s.quality.trim();
@@ -484,7 +482,8 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
                                         CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        'Link #${idx + 1} • $cleanHost',
+                                        s.formatPickerTitle(idx),
+                                        maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(
                                           color: Colors.white,
@@ -600,7 +599,13 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
               if (ep == null) continue;
               try {
                 final withHosts = await repo.getEpisodeHosts(ep);
-                eps.add(withHosts);
+                final srcName = service.service.displayName;
+                final tagged = (withHosts.videoUrls ?? const <HostLink>[])
+                    .map((l) => l.sourceName != null
+                        ? l
+                        : l.copyWith(sourceName: srcName))
+                    .toList();
+                eps.add(withHosts.copyWith(videoUrls: tagged));
               } catch (_) {}
             }
             final tempModel = MovieDetailsModel(
@@ -700,8 +705,6 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
                           itemBuilder: (_, idx) {
                             final s = sources[idx];
                             final isWeb = s.host.contains('(Web)');
-                            final cleanHost =
-                                s.host.replaceAll('(Web)', '').trim();
                             final lang =
                                 s.lang.trim().isEmpty ? 'PL' : s.lang.trim();
                             final qual = s.quality.trim().isEmpty
@@ -768,7 +771,9 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
                                               CrossAxisAlignment.start,
                                           children: [
                                             Text(
-                                              'Link #${idx + 1} • $cleanHost',
+                                              s.formatPickerTitle(idx),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
                                               style: const TextStyle(
                                                 color: Colors.white,
                                                 fontSize: 14.5,

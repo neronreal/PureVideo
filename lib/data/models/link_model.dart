@@ -13,19 +13,31 @@ class HostLink {
   @HiveField(2)
   final String url;
 
-  const HostLink(
-      {required this.lang, required this.quality, required this.url});
+  final String? sourceName;
+
+  const HostLink({
+    required this.lang,
+    required this.quality,
+    required this.url,
+    this.sourceName,
+  });
 
   @override
   String toString() {
-    return 'HostLink(url: $url, lang: $lang, quality: $quality)';
+    return 'HostLink(url: $url, lang: $lang, quality: $quality, sourceName: $sourceName)';
   }
 
-  HostLink copyWith({String? lang, String? quality, String? url}) {
+  HostLink copyWith({
+    String? lang,
+    String? quality,
+    String? url,
+    String? sourceName,
+  }) {
     return HostLink(
       lang: lang ?? this.lang,
       quality: quality ?? this.quality,
       url: url ?? this.url,
+      sourceName: sourceName ?? this.sourceName,
     );
   }
 }

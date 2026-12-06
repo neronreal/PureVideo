@@ -214,8 +214,6 @@ class _PlayerViewState extends State<PlayerView> {
                       final isSelected = source == state.selectedSource ||
                           source.url == state.selectedSource?.url;
                       final isWeb = source.host.contains('(Web)');
-                      final cleanHost =
-                          source.host.replaceAll('(Web)', '').trim();
                       final lang = source.lang.trim().isEmpty
                           ? 'PL'
                           : source.lang.trim();
@@ -279,7 +277,8 @@ class _PlayerViewState extends State<PlayerView> {
                                         children: [
                                           Flexible(
                                             child: Text(
-                                              'Link #${idx + 1} • $cleanHost',
+                                              source.formatPickerTitle(idx),
+                                              maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
                                               style: const TextStyle(
                                                 color: Colors.white,
@@ -478,6 +477,7 @@ class _PlayerViewState extends State<PlayerView> {
                               host: (state.selectedSource?.host ?? 'Wideo')
                                   .replaceAll('(Web)', '')
                                   .trim(),
+                              sourceName: state.selectedSource?.sourceName,
                               headers: {
                                 'User-Agent':
                                     'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',

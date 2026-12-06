@@ -2228,8 +2228,13 @@ class ResolveUrlService {
     final nativeSources = <VideoSource>[];
     final remainingUrls = <HostLink>[];
     for (int i = 0; i < unwrappedList.length; i++) {
+      final srcName = unwrappedList[i].sourceName;
       if (dartResults[i].isNotEmpty) {
-        nativeSources.addAll(dartResults[i]);
+        nativeSources.addAll(
+          srcName == null
+              ? dartResults[i]
+              : dartResults[i].map((v) => v.copyWith(sourceName: srcName)),
+        );
       } else {
         remainingUrls.add(unwrappedList[i]);
       }

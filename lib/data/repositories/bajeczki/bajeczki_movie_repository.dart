@@ -249,6 +249,7 @@ class BajeczkiMovieRepository implements MovieRepository {
     bool sortByPublishedAt = false,
   }) async {
     try {
+      final isSearch = query.trim().isNotEmpty;
       final resp = await _apiDio.post(
         searchApiUrl,
         data: {
@@ -257,11 +258,15 @@ class BajeczkiMovieRepository implements MovieRepository {
               'indexUid': 'tv-shows-v2',
               'q': query,
               'limit': showsLimit,
+              if (isSearch) 'attributesToSearchOn': const ['title'],
+              if (isSearch) 'matchingStrategy': 'all',
             },
             {
               'indexUid': 'movies-v2',
               'q': query,
               'limit': moviesLimit,
+              if (isSearch) 'attributesToSearchOn': const ['title'],
+              if (isSearch) 'matchingStrategy': 'all',
             },
           ],
         },

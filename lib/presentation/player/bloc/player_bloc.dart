@@ -522,13 +522,24 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
               : null;
           if (episode == null) continue;
 
+          final srcName = service.service.displayName;
           if (episode.videoUrls != null && episode.videoUrls!.isNotEmpty) {
-            episodes.add(episode);
+            final tagged = episode.videoUrls!
+                .map((l) => l.sourceName != null
+                    ? l
+                    : l.copyWith(sourceName: srcName))
+                .toList();
+            episodes.add(episode.copyWith(videoUrls: tagged));
           } else {
             try {
               final episodeWithHosts =
                   await movieRepository.getEpisodeHosts(episode);
-              episodes.add(episodeWithHosts);
+              final tagged = (episodeWithHosts.videoUrls ?? const <HostLink>[])
+                  .map((l) => l.sourceName != null
+                      ? l
+                      : l.copyWith(sourceName: srcName))
+                  .toList();
+              episodes.add(episodeWithHosts.copyWith(videoUrls: tagged));
             } catch (e) {
               debugPrint('Error loading episode hosts (${service.service}): $e');
             }

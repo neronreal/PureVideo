@@ -327,8 +327,13 @@ class MovieDetailsModel {
     return out;
   }
 
-  List<HostLink>? get videoUrls =>
-      services.expand((e) => e.videoUrls ?? const <HostLink>[]).toList();
+  List<HostLink>? get videoUrls => services
+      .expand((s) => (s.videoUrls ?? const <HostLink>[]).map(
+            (l) => l.sourceName != null
+                ? l
+                : l.copyWith(sourceName: s.service.displayName),
+          ))
+      .toList();
 
   final List<VideoSource>? directUrls;
 

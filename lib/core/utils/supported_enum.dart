@@ -13,7 +13,7 @@ class SupportedServiceAdapter extends TypeAdapter<SupportedService> {
     if (idx >= 0 && idx < SupportedService.values.length) {
       return SupportedService.values[idx];
     }
-    return SupportedService.filman;
+    return SupportedService.obejrzyjto;
   }
 
   @override
@@ -27,12 +27,14 @@ enum InputType { text, password, recaptcha }
 extension SupportedServiceExtension on SupportedService {
   bool get isExtraSource => this == SupportedService.custom;
 
+  bool get isRetired => this == SupportedService.filman;
+
   String get displayName => switch (this) {
-        SupportedService.filman => 'Filman.cc',
+        SupportedService.filman => 'Filman.cc (wycofany)',
         SupportedService.obejrzyjto => 'Obejrzyj.to',
         SupportedService.ekino => 'Ekino.ws',
         SupportedService.docchi => 'Docchi.pl (Anime)',
-        SupportedService.bajeczki => 'Bajeczki.org',
+        SupportedService.bajeczki => 'Bajeczki24.pl',
         SupportedService.custom => 'Źródła dodatkowe',
       };
 
@@ -43,8 +45,7 @@ extension SupportedServiceExtension on SupportedService {
           'https://obejrzyj.to/storage/branding_media/ead386d3-fca5-4082-8754-2a0992ae8c22.png',
         SupportedService.ekino => 'https://ekino.ws/views/img/logo.png',
         SupportedService.docchi => 'https://docchi.pl/logo192.png',
-        SupportedService.bajeczki =>
-          'https://bajeczki.org/wp-content/uploads/2026/06/logo.png',
+        SupportedService.bajeczki => 'https://bajeczki24.pl/icon-128.webp',
         SupportedService.custom => 'https://docchi.pl/logo192.png',
       };
 
@@ -80,7 +81,7 @@ extension SupportedServiceExtension on SupportedService {
         SupportedService.obejrzyjto => 'https://obejrzyj.to',
         SupportedService.ekino => 'https://ekino.ws',
         SupportedService.docchi => 'https://docchi.pl',
-        SupportedService.bajeczki => 'https://bajeczki.org',
+        SupportedService.bajeczki => 'https://bajeczki24.pl',
         SupportedService.custom => '',
       };
 

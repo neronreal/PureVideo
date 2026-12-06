@@ -440,7 +440,10 @@ class _PlayerViewState extends State<PlayerView> {
               key: ValueKey(selectedUrl),
               initialUrlRequest: URLRequest(
                 url: WebUri(selectedUrl),
-                headers: const {'Referer': 'https://filman.cc/'},
+                headers: {
+                  'Referer':
+                      '${Uri.tryParse(selectedUrl)?.origin ?? 'https://bajeczki24.pl'}/',
+                },
               ),
               initialSettings: InAppWebViewSettings(
                 javaScriptEnabled: true,
@@ -464,7 +467,8 @@ class _PlayerViewState extends State<PlayerView> {
                     rUrl.startsWith('http')) {
                   if (context.mounted) {
                     final curOrigin =
-                        Uri.tryParse(selectedUrl)?.origin ?? 'https://filman.cc';
+                        Uri.tryParse(selectedUrl)?.origin ??
+                            'https://bajeczki24.pl';
                     context.read<PlayerBloc>().add(
                           ChangeVideoSource(
                             source: VideoSource(

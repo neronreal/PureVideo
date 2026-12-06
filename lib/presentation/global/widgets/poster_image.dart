@@ -34,9 +34,8 @@ class PosterImage extends StatefulWidget {
       if (lower.contains('tmdb.org') ||
           lower.contains('ekino.ws') ||
           lower.contains('obejrzyj.to') ||
-          lower.contains('filman.cc') ||
           lower.contains('docchi.pl') ||
-          lower.contains('bajeczki.org') ||
+          lower.contains('bajeczki24.pl') ||
           lower.contains('myanimelist.net') ||
           lower.contains('anilist.co') ||
           lower.contains('fwcdn.pl')) {

@@ -23,7 +23,7 @@ class AccountsBloc extends Bloc<AccountsEvent, AccountsState> {
   }
 
   Future<AccountModel?> getAccountForService(SupportedService service) async {
-    if (service.isExtraSource) {
+    if (service.isExtraSource || service.isRetired) {
       _accounts.remove(service);
       return null;
     }
@@ -50,7 +50,7 @@ class AccountsBloc extends Bloc<AccountsEvent, AccountsState> {
     Emitter<AccountsState> emit,
   ) async {
     try {
-      if (event.service.isExtraSource) return;
+      if (event.service.isExtraSource || event.service.isRetired) return;
       emit(AccountsLoading(Map.from(_accounts)));
       final repository = _repositories[event.service];
       if (repository == null) {
@@ -89,7 +89,7 @@ class AccountsBloc extends Bloc<AccountsEvent, AccountsState> {
     Emitter<AccountsState> emit,
   ) async {
     try {
-      if (event.service.isExtraSource) return;
+      if (event.service.isExtraSource || event.service.isRetired) return;
       emit(AccountsLoading(Map.from(_accounts)));
       final repository = _repositories[event.service];
       if (repository == null) {
@@ -111,7 +111,7 @@ class AccountsBloc extends Bloc<AccountsEvent, AccountsState> {
     try {
       emit(AccountsLoading(Map.from(_accounts)));
       for (final service in _repositories.keys) {
-        if (service.isExtraSource) continue;
+        if (service.isExtraSource || service.isRetired) continue;
         final account = await getAccountForService(service);
         if (account != null) {
           _accounts[service] = account;

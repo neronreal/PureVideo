@@ -14,7 +14,6 @@ import 'package:purevideo/core/utils/supported_enum.dart';
 import 'package:purevideo/data/repositories/ekino/ekino_auth_repository.dart';
 import 'package:purevideo/data/repositories/ekino/ekino_movie_repository.dart';
 import 'package:purevideo/data/repositories/ekino/ekino_search_repository.dart';
-import 'package:purevideo/data/repositories/filman/filman_search_repository.dart';
 import 'package:purevideo/data/repositories/filmweb/filmweb_info_repository.dart';
 import 'package:purevideo/data/repositories/obejrzyjto/obejrzyjto_auth_repository.dart';
 import 'package:purevideo/data/repositories/obejrzyjto/obejrzyjto_movie_repository.dart';
@@ -22,8 +21,6 @@ import 'package:purevideo/data/repositories/obejrzyjto/obejrzyjto_search_reposit
 import 'package:purevideo/data/repositories/search_repository.dart';
 import 'package:purevideo/data/repositories/video_source_repository.dart';
 import 'package:purevideo/data/repositories/auth_repository.dart';
-import 'package:purevideo/data/repositories/filman/filman_auth_repository.dart';
-import 'package:purevideo/data/repositories/filman/filman_movie_repository.dart';
 import 'package:purevideo/data/repositories/movie_repository.dart';
 import 'package:purevideo/data/repositories/docchi/docchi_auth_repository.dart';
 import 'package:purevideo/data/repositories/docchi/docchi_movie_repository.dart';
@@ -69,7 +66,6 @@ void setupInjection() {
   getIt.registerSingleton<TvPreviewService>(TvPreviewService(getIt<FilmwebInfoRepository>()));
 
   getIt.registerSingleton<Map<SupportedService, AuthRepository>>({
-    SupportedService.filman: FilmanAuthRepository(),
     SupportedService.obejrzyjto: ObejrzyjtoAuthRepository(),
     SupportedService.ekino: EkinoAuthRepository(),
     SupportedService.docchi: DocchiAuthRepository(),
@@ -77,7 +73,6 @@ void setupInjection() {
     SupportedService.custom: CustomAuthRepository(),
   });
   getIt.registerSingleton<Map<SupportedService, MovieRepository>>({
-    SupportedService.filman: FilmanMovieRepository(),
     SupportedService.obejrzyjto: ObejrzyjtoMovieRepository(),
     SupportedService.ekino: EkinoMovieRepository(),
     SupportedService.docchi: DocchiMovieRepository(),
@@ -85,7 +80,6 @@ void setupInjection() {
     SupportedService.custom: CustomMovieRepository(),
   });
   getIt.registerSingleton<Map<SupportedService, SearchRepository>>({
-    SupportedService.filman: FilmanSearchRepository(),
     SupportedService.obejrzyjto: ObejrzyjtoSearchRepository(),
     SupportedService.ekino: EkinoSearchRepository(),
     SupportedService.docchi: DocchiSearchRepository(),

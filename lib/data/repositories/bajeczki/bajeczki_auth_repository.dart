@@ -64,7 +64,7 @@ class BajeczkiAuthRepository implements AuthRepository {
         account: _account,
       ));
     } catch (e) {
-      debugPrint('Błąd podczas ładowania konta Bajeczki.org: $e');
+      debugPrint('Błąd podczas ładowania konta Bajeczki24.pl: $e');
       if (!_userTouched && _account == null) {
         _account = AccountModel(
           fields: const {'login': 'Dostęp publiczny'},

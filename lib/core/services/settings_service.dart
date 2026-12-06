@@ -60,11 +60,13 @@ class SettingsService {
             final services = ((item['services'] as List?) ?? [])
                 .map((s) {
                   final sName = s['service']?.toString() ?? '';
-                  
+
                   final url = s['url']?.toString().trim() ?? '';
                   final title = s['title']?.toString().trim() ?? '';
                   final imageUrl = s['imageUrl']?.toString().trim() ?? '';
-                  if (url.isEmpty ||
+                  if (sName == 'filman' ||
+                      (sName == 'bajeczki' && url.startsWith('/bajeczki/')) ||
+                      url.isEmpty ||
                       title.isEmpty ||
                       title == 'Brak danych') {
                     return null;
@@ -72,7 +74,7 @@ class SettingsService {
                   return ServiceMovieModel(
                     service: SupportedService.values.firstWhere(
                       (e) => e.name == sName,
-                      orElse: () => SupportedService.filman,
+                      orElse: () => SupportedService.obejrzyjto,
                     ),
                     url: url,
                     title: title,
@@ -146,13 +148,18 @@ class SettingsService {
             final services = ((item['services'] as List?) ?? [])
                 .map((s) {
                   final sName = s['service']?.toString() ?? '';
-                  
+                  final url = s['url']?.toString() ?? '';
+                  if (sName == 'filman' ||
+                      (sName == 'bajeczki' && url.startsWith('/bajeczki/'))) {
+                    return null;
+                  }
+
                   return ServiceMovieModel(
                     service: SupportedService.values.firstWhere(
                       (e) => e.name == sName,
-                      orElse: () => SupportedService.filman,
+                      orElse: () => SupportedService.obejrzyjto,
                     ),
-                    url: s['url']?.toString() ?? '',
+                    url: url,
                     title: s['title']?.toString() ?? '',
                     imageUrl: s['imageUrl']?.toString() ?? '',
                     category: s['category']?.toString(),

@@ -1,22 +1,48 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:html/parser.dart' as html;
+import 'package:purevideo/core/services/webview_service.dart';
 import 'package:purevideo/core/utils/supported_enum.dart';
 import 'package:purevideo/data/models/link_model.dart';
 import 'package:purevideo/data/models/movie_model.dart';
 import 'package:purevideo/data/repositories/movie_repository.dart';
 
 class BajeczkiMovieRepository implements MovieRepository {
-  static const int moviesCategoryId = 1924; // ► Filmy
-  static const int trailerCategoryId = 6143; // Zwiastun
-  static const Set<int> _ignoredCategoryIds = {
-    1, // Bez kategorii
-    moviesCategoryId,
-    trailerCategoryId,
-    6947, // Artykuł
-    6954, // Filmy (empty parent)
-  };
+  static const String siteBaseUrl = 'https://bajeczki24.pl';
+  static const String searchApiUrl =
+      'https://api.bajeczki24.pl/radar/v1/multi-search';
+  static const String _searchBearerToken =
+      '118b6cd0fd246c02d4fe6465a1e5c16d7ce09fb67935180da44a060db68855c2';
 
+  static const int moviesCategoryId = 1924;
+  static const int trailerCategoryId = 6143;
+
+  static final Dio _apiDio = Dio(BaseOptions(
+    connectTimeout: const Duration(seconds: 12),
+    receiveTimeout: const Duration(seconds: 15),
+    headers: {
+      'User-Agent': WebViewService.cleanUserAgent,
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer $_searchBearerToken',
+      'Origin': siteBaseUrl,
+      'Referer': '$siteBaseUrl/',
+      'Accept': 'application/json',
+    },
+  ));
+
+  static final Dio _webDio = Dio(BaseOptions(
+    baseUrl: siteBaseUrl,
+    connectTimeout: const Duration(seconds: 12),
+    receiveTimeout: const Duration(seconds: 15),
+    headers: {
+      'User-Agent': WebViewService.cleanUserAgent,
+      'Referer': '$siteBaseUrl/',
+      'Accept':
+          'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+    },
+  ));
+
+  // Helpers retained for CustomMovieRepository / CustomSearchRepository compatibility.
   static bool isTrailerOrPromo(String rawTitle, [List<int> catIds = const []]) {
     if (catIds.contains(trailerCategoryId) || catIds.contains(6947)) {
       return true;
@@ -28,18 +54,6 @@ class BajeczkiMovieRepository implements MovieRepository {
         lower.contains('teaser') ||
         lower.contains('wraca!!!');
   }
-
-  final Dio _dio = Dio(BaseOptions(
-    baseUrl: 'https://bajeczki.org/wp-json/wp/v2',
-    connectTimeout: const Duration(seconds: 12),
-    receiveTimeout: const Duration(seconds: 15),
-    headers: const {
-      'User-Agent':
-          'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
-      'Referer': 'https://bajeczki.org/',
-      'Accept': 'application/json',
-    },
-  ));
 
   static String decodeHtmlText(String raw) {
     if (raw.isEmpty) return '';
@@ -63,7 +77,6 @@ class BajeczkiMovieRepository implements MovieRepository {
 
   static String cleanDisplayTitle(String rawTitle) {
     var t = decodeHtmlText(rawTitle);
-    // Remove bracketed audio tags like [Lektor PL], [Dubbing PL], [PLSUB]
     t = t
         .replaceAll(
           RegExp(
@@ -115,10 +128,13 @@ class BajeczkiMovieRepository implements MovieRepository {
       if (!u.startsWith('http')) return;
       final lower = u.toLowerCase();
       if (lower.contains('bajeczki.org') ||
+          lower.contains('bajeczki24.pl') ||
           lower.contains('youtube.com') ||
           lower.contains('youtu.be') ||
           lower.contains('highperform') ||
           lower.contains('doubleclick') ||
+          lower.contains('googletagmanager') ||
+          lower.contains('googlesyndication') ||
           lower.endsWith('.jpg') ||
           lower.endsWith('.jpeg') ||
           lower.endsWith('.png') ||
@@ -150,7 +166,7 @@ class BajeczkiMovieRepository implements MovieRepository {
 
     if (out.isEmpty) {
       final rawUrls = RegExp(
-        r'''https?://(?:ebd\.cda\.pl|goodstream\.vip|voe\.sx|dood\.|lulustream\.|vidmoly\.|streamtape\.|mixdrop\.)[^\s"'<>]+''',
+        r'''https?://(?:bysesukior\.com|byse[^\s/"']*\.[^\s/"']+|ebd\.cda\.pl|goodstream\.vip|voe\.sx|dood\.|lulustream\.|vidmoly\.|streamtape\.|mixdrop\.)[^\s"'<>]+''',
         caseSensitive: false,
       ).allMatches(contentHtml);
       for (final m in rawUrls) {
@@ -172,232 +188,334 @@ class BajeczkiMovieRepository implements MovieRepository {
     return fallbackIndex;
   }
 
+  static String normalizeSitePath(String rawUrl) {
+    var u = rawUrl.trim();
+    if (u.isEmpty) return '';
+    if (u.startsWith('http://') || u.startsWith('https://')) {
+      u = Uri.tryParse(u)?.path ?? '';
+    }
+    if (u.isEmpty) return '';
+    if (!u.startsWith('/')) u = '/$u';
+    if (!u.endsWith('/')) u = '$u/';
+    return u;
+  }
+
+  static String buildPosterUrl(String? rawPosterPath) {
+    final p = (rawPosterPath ?? '').trim();
+    if (p.isEmpty) return '';
+    if (p.startsWith('http://') || p.startsWith('https://')) return p;
+    if (p.startsWith('//')) return 'https:$p';
+    if (p.startsWith('/')) return '$siteBaseUrl$p';
+    return '$siteBaseUrl/images/v1/format=auto,quality=75,fit=cover,w=300,h=450/$p';
+  }
+
+  static ServiceMovieModel? _hitToServiceMovie(
+    Map hit, {
+    required bool isShowIndex,
+  }) {
+    final path = normalizeSitePath((hit['path'] ?? '').toString());
+    final title = decodeHtmlText((hit['title'] ?? '').toString());
+    if (path.isEmpty || title.isEmpty) return null;
+
+    final cats = (hit['categories'] as List?)
+            ?.map((e) => e.toString().trim())
+            .where((e) => e.isNotEmpty)
+            .toList() ??
+        const <String>[];
+
+    final String category;
+    if (path.startsWith('/bajki/')) {
+      category = cats.isNotEmpty ? 'Bajki, ${cats.join(', ')}' : 'Bajki';
+    } else if (isShowIndex || path.startsWith('/seriale/')) {
+      category = cats.isNotEmpty ? 'Seriale, ${cats.join(', ')}' : 'Seriale';
+    } else {
+      category = cats.isNotEmpty ? cats.join(', ') : 'Filmy';
+    }
+
+    return ServiceMovieModel(
+      service: SupportedService.bajeczki,
+      url: path,
+      title: title,
+      imageUrl: buildPosterUrl(hit['posterPath']?.toString()),
+      category: category,
+    );
+  }
+
+  /// Queries Meilisearch indexes (`tv-shows-v2` and `movies-v2`) on bajeczki24.pl.
+  static Future<List<ServiceMovieModel>> queryCatalog({
+    required String query,
+    int moviesLimit = 250,
+    int showsLimit = 100,
+    bool sortByPublishedAt = false,
+  }) async {
+    try {
+      final resp = await _apiDio.post(
+        searchApiUrl,
+        data: {
+          'queries': [
+            {
+              'indexUid': 'tv-shows-v2',
+              'q': query,
+              'limit': showsLimit,
+            },
+            {
+              'indexUid': 'movies-v2',
+              'q': query,
+              'limit': moviesLimit,
+            },
+          ],
+        },
+      );
+
+      final data = resp.data;
+      if (data is! Map || data['results'] is! List) return const [];
+
+      final collected = <({ServiceMovieModel model, DateTime? publishedAt})>[];
+      final seenPaths = <String>{};
+
+      for (final block in (data['results'] as List)) {
+        if (block is! Map) continue;
+        final isShowIndex = block['indexUid'] == 'tv-shows-v2';
+        final hits = block['hits'];
+        if (hits is! List) continue;
+        for (final rawHit in hits) {
+          if (rawHit is! Map) continue;
+          final model = _hitToServiceMovie(rawHit, isShowIndex: isShowIndex);
+          if (model == null || !seenPaths.add(model.url)) continue;
+          final publishedAt = sortByPublishedAt
+              ? DateTime.tryParse((rawHit['publishedAt'] ?? '').toString())
+              : null;
+          collected.add((model: model, publishedAt: publishedAt));
+        }
+      }
+
+      if (sortByPublishedAt) {
+        collected.sort((a, b) {
+          final da = a.publishedAt;
+          final db = b.publishedAt;
+          if (da == null && db == null) return 0;
+          if (da == null) return 1;
+          if (db == null) return -1;
+          return db.compareTo(da);
+        });
+      }
+
+      return collected.map((e) => e.model).toList();
+    } catch (e) {
+      debugPrint('Bajeczki24 queryCatalog error ($query): $e');
+      return const [];
+    }
+  }
+
   @override
-  Future<List<ServiceMovieModel>> getMovies() async {
-    final results = <ServiceMovieModel>[];
+  Future<List<ServiceMovieModel>> getMovies() {
+    return queryCatalog(
+      query: '',
+      moviesLimit: 250,
+      showsLimit: 100,
+      sortByPublishedAt: true,
+    );
+  }
 
-    final moviesFuture = _dio
-        .get('/posts', queryParameters: {
-          'categories': moviesCategoryId,
-          'per_page': 35,
-          '_embed': 1,
-        })
-        .then((r) => r.data)
-        .catchError((_) => null);
+  int? _extractSubNumber(String href, String parentPath) {
+    final trimmed = href.trim();
+    if (trimmed.isEmpty) return null;
+    final rel = RegExp(r'^(\d+)/?$').firstMatch(trimmed);
+    if (rel != null) return int.tryParse(rel.group(1)!);
+    final normalized = normalizeSitePath(trimmed);
+    if (normalized.startsWith(parentPath)) {
+      final tail = normalized.substring(parentPath.length);
+      final abs = RegExp(r'^(\d+)/$').firstMatch(tail);
+      if (abs != null) return int.tryParse(abs.group(1)!);
+    }
+    return null;
+  }
 
-    final recentPostsFuture = _dio
-        .get('/posts', queryParameters: {
-          'per_page': 50,
-          '_embed': 1,
-        })
-        .then((r) => r.data)
-        .catchError((_) => null);
+  Future<SeasonModel?> _fetchSeason(int seasonNum, String seasonPath) async {
+    try {
+      final resp = await _webDio.get<String>(seasonPath);
+      final htmlStr = resp.data ?? '';
+      if (htmlStr.isEmpty) return null;
+      final doc = html.parse(htmlStr);
 
-    final catsFuture = _dio
-        .get('/categories', queryParameters: {
-          'per_page': 60,
-          'orderby': 'id',
-          'order': 'desc',
-        })
-        .then((r) => r.data)
-        .catchError((_) => null);
+      final anchors = doc.querySelectorAll('main a[href]');
+      final candidates =
+          anchors.isNotEmpty ? anchors : doc.querySelectorAll('a[href]');
 
-    final moviesData = await moviesFuture;
-    final recentData = await recentPostsFuture;
-    final catsData = await catsFuture;
+      final epMap = <int, EpisodeModel>{};
+      for (final a in candidates) {
+        final href = a.attributes['href'] ?? '';
+        final epNum = _extractSubNumber(href, seasonPath);
+        if (epNum == null || epMap.containsKey(epNum)) continue;
 
-    final catMap = <int, Map<String, dynamic>>{};
-    if (catsData is List) {
-      for (final c in catsData) {
-        if (c is Map) {
-          final id = c['id'];
-          if (id is int) catMap[id] = Map<String, dynamic>.from(c);
+        final rawTitle = decodeHtmlText(a.querySelector('h3')?.text ?? '');
+        var cleanTitle =
+            rawTitle.replaceFirst(RegExp(r'^\d+\.\s*'), '').trim();
+        if (cleanTitle.isEmpty) {
+          cleanTitle = 'Odcinek $epNum';
         }
+
+        epMap[epNum] = EpisodeModel(
+          title: cleanTitle,
+          number: epNum,
+          url: '$seasonPath$epNum/',
+          videoUrls: null,
+        );
+      }
+
+      if (epMap.isEmpty) return null;
+      final episodes = epMap.values.toList()
+        ..sort((a, b) => a.number.compareTo(b.number));
+      return SeasonModel(number: seasonNum, episodes: episodes);
+    } catch (e) {
+      debugPrint('Bajeczki24 _fetchSeason($seasonPath) error: $e');
+      return null;
+    }
+  }
+
+  String _extractPagePoster(dynamic doc) {
+    for (final img in doc.querySelectorAll('main img[src], img[alt^="Plakat"]')) {
+      final src = (img.attributes['src'] ?? '').trim();
+      if (src.contains('/images/v1/') && !src.contains('w=480,h=270')) {
+        return buildPosterUrl(src);
       }
     }
+    final ogImg =
+        (doc.querySelector('meta[property="og:image"]')?.attributes['content'] ??
+                '')
+            .trim();
+    return buildPosterUrl(ogImg);
+  }
 
-    // 1. Series discovered from recent verified posts (guaranteed playable embeds + posters)
-    final seenCatIds = <int>{};
-    if (recentData is List) {
-      for (final item in recentData) {
-        if (item is! Map) continue;
-        final cats = (item['categories'] as List?)?.whereType<int>().toList() ?? const <int>[];
-        final titleRaw = (item['title']?['rendered'] ?? '').toString();
-        if (isTrailerOrPromo(titleRaw, cats)) continue;
-        final content = (item['content']?['rendered'] ?? '').toString();
-        if (extractEmbedLinks(content).isEmpty) continue;
-        for (final cid in cats) {
-          if (_ignoredCategoryIds.contains(cid) || !seenCatIds.add(cid)) {
-            continue;
-          }
-          final catInfo = catMap[cid];
-          final catName = decodeHtmlText((catInfo?['name'] ?? '').toString());
-          final catSlug = (catInfo?['slug'] ?? '').toString().toLowerCase();
-          if (catName.isEmpty ||
-              catSlug.contains('zwiastun') ||
-              catSlug.contains('artykul')) {
-            continue;
-          }
-          final poster = extractFeaturedPoster(item);
-          if (poster.isEmpty) continue;
-          results.add(ServiceMovieModel(
-            service: SupportedService.bajeczki,
-            url: '/bajeczki/series/$cid',
-            title: catName,
-            imageUrl: poster,
-            category: 'Bajki dla dzieci|Seriale',
-          ));
-          break;
-        }
-      }
-    }
+  String _extractPageDescription(dynamic doc) {
+    final folded = decodeHtmlText(
+      doc.querySelector('#folded-text-content')?.text ?? '',
+    );
+    if (folded.isNotEmpty) return folded;
 
-    // 2. Full feature movies from ► Filmy (cat 1924)
-    final seenTitles = <String>{};
-    if (moviesData is List) {
-      for (final item in moviesData) {
-        if (item is! Map) continue;
-        final id = item['id'];
-        if (id == null) continue;
-        final cats = (item['categories'] as List?)?.whereType<int>().toList() ?? const <int>[];
-        final rawTitle = (item['title']?['rendered'] ?? '').toString();
-        if (isTrailerOrPromo(rawTitle, cats)) continue;
-        final title = cleanDisplayTitle(rawTitle);
-        final normKey = title.toLowerCase().replaceAll(RegExp(r'\s+'), ' ').trim();
-        final content = (item['content']?['rendered'] ?? '').toString();
-        if (title.isEmpty || !seenTitles.add(normKey) || extractEmbedLinks(content).isEmpty) continue;
-        final poster = extractFeaturedPoster(item);
-        results.add(ServiceMovieModel(
-          service: SupportedService.bajeczki,
-          url: '/bajeczki/movie/$id',
-          title: title,
-          imageUrl: poster,
-          category: 'Familijne',
-        ));
-      }
-    }
-
-    return results;
+    var metaDesc =
+        (doc.querySelector('meta[name="description"]')?.attributes['content'] ??
+                '')
+            .trim();
+    metaDesc = metaDesc
+        .replaceFirst(
+          RegExp(r'\s*(?:Oglądaj online|Wszystkie odcinki).*$',
+              caseSensitive: false),
+          '',
+        )
+        .trim();
+    return metaDesc.isNotEmpty ? metaDesc : 'Brak opisu';
   }
 
   @override
   Future<ServiceMovieDetailsModel> getMovieDetails(String url) async {
-    final parts = url.split('/').where((e) => e.isNotEmpty).toList();
-    final isSeries = url.contains('/bajeczki/series/');
-    final id = parts.last;
-
-    if (!isSeries) {
-      final resp = await _dio.get('/posts/$id', queryParameters: {'_embed': 1});
-      final data = resp.data as Map;
-      final rawTitle = (data['title']?['rendered'] ?? '').toString();
-      final title = cleanDisplayTitle(rawTitle);
-      final lang = extractLanguageFromTitle(rawTitle);
-      final contentHtml = (data['content']?['rendered'] ?? '').toString();
-      final links = extractEmbedLinks(contentHtml, lang: lang);
-      final excerpt =
-          decodeHtmlText((data['excerpt']?['rendered'] ?? '').toString());
-      final poster = extractFeaturedPoster(data);
-
-      return ServiceMovieDetailsModel(
-        service: SupportedService.bajeczki,
-        url: url,
-        title: title.isEmpty ? 'Film' : title,
-        description: excerpt,
-        imageUrl: poster,
-        isSeries: false,
-        videoUrls: links,
-      );
+    final path = normalizeSitePath(url);
+    if (path.isEmpty) {
+      throw Exception('Nieprawidłowy adres bajeczki24.pl');
     }
 
-    final catRespFuture = _dio.get('/categories/$id').catchError((_) => Response(
-          requestOptions: RequestOptions(),
-          data: <String, dynamic>{},
-        ));
-    final postsRespFuture = _dio.get('/posts', queryParameters: {
-      'categories': id,
-      'per_page': 100,
-      'orderby': 'date',
-      'order': 'asc',
-      '_embed': 1,
-    });
-
-    final catResp = await catRespFuture;
-    final postsResp = await postsRespFuture;
-
-    String seriesTitle = 'Serial';
-    String seriesDesc = '';
-    if (catResp.data is Map) {
-      final c = catResp.data as Map;
-      final n = decodeHtmlText((c['name'] ?? '').toString());
-      if (n.isNotEmpty) seriesTitle = n;
-      seriesDesc = decodeHtmlText((c['description'] ?? '').toString());
+    final resp = await _webDio.get<String>(path);
+    final rawHtml = resp.data ?? '';
+    if (rawHtml.isEmpty) {
+      throw Exception('Pusta odpowiedź bajeczki24.pl dla $path');
     }
 
-    String poster = '';
-    final episodes = <EpisodeModel>[];
-    if (postsResp.data is List) {
-      final posts = (postsResp.data as List).whereType<Map>().toList();
-      int idx = 1;
-      for (final p in posts) {
-        final contentHtml = (p['content']?['rendered'] ?? '').toString();
-        final rawTitle = (p['title']?['rendered'] ?? '').toString();
-        final lang = extractLanguageFromTitle(rawTitle);
-        final links = extractEmbedLinks(contentHtml, lang: lang);
-        if (links.isEmpty) continue;
+    final doc = html.parse(rawHtml);
 
-        if (poster.isEmpty) {
-          poster = extractFeaturedPoster(p);
-        }
+    var title = decodeHtmlText(doc.querySelector('h1')?.text ?? '');
+    if (title.isEmpty) {
+      title = decodeHtmlText(
+        doc.querySelector('meta[property="og:title"]')?.attributes['content'] ??
+            '',
+      ).split('|').first.trim();
+    }
+    if (title.isEmpty) title = 'Brak tytułu';
 
-        final epTitle = decodeHtmlText(rawTitle);
-        final epNum = parseEpisodeNumber(epTitle, idx) ?? idx;
-        final pid = p['id'];
-        episodes.add(EpisodeModel(
-          number: epNum,
-          title: epTitle.isEmpty ? 'Odcinek $epNum' : epTitle,
-          url: '/bajeczki/post/$pid',
-          videoUrls: links,
-        ));
-        idx++;
+    final description = _extractPageDescription(doc);
+    final imageUrl = _extractPagePoster(doc);
+
+    final anchors = doc.querySelectorAll('main a[href]');
+    final candidates =
+        anchors.isNotEmpty ? anchors : doc.querySelectorAll('a[href]');
+
+    final seasonPaths = <int, String>{};
+    for (final a in candidates) {
+      final href = a.attributes['href'] ?? '';
+      final seasonNum = _extractSubNumber(href, path);
+      if (seasonNum != null && !seasonPaths.containsKey(seasonNum)) {
+        seasonPaths[seasonNum] = '$path$seasonNum/';
       }
     }
 
-    episodes.sort((a, b) => a.number.compareTo(b.number));
+    if (seasonPaths.isNotEmpty) {
+      final sortedEntries = seasonPaths.entries.toList()
+        ..sort((a, b) => a.key.compareTo(b.key));
+      final fetched = await Future.wait(
+        sortedEntries.map((e) => _fetchSeason(e.key, e.value)),
+      );
+      final seasons = fetched.whereType<SeasonModel>().toList()
+        ..sort((a, b) => a.number.compareTo(b.number));
+
+      return ServiceMovieDetailsModel(
+        service: SupportedService.bajeczki,
+        url: path,
+        title: title,
+        description: description,
+        imageUrl: imageUrl,
+        isSeries: true,
+        seasons: seasons,
+      );
+    }
+
+    final links = extractEmbedLinks(rawHtml, lang: 'PL');
+    final isSeriesPath =
+        path.startsWith('/seriale/') || path.startsWith('/bajki/');
+    if (isSeriesPath && links.isNotEmpty) {
+      return ServiceMovieDetailsModel(
+        service: SupportedService.bajeczki,
+        url: path,
+        title: title,
+        description: description,
+        imageUrl: imageUrl,
+        isSeries: true,
+        seasons: [
+          SeasonModel(
+            number: 1,
+            episodes: [
+              EpisodeModel(
+                title: title,
+                number: 1,
+                url: path,
+                videoUrls: links,
+              ),
+            ],
+          ),
+        ],
+      );
+    }
 
     return ServiceMovieDetailsModel(
       service: SupportedService.bajeczki,
-      url: url,
-      title: seriesTitle,
-      description: seriesDesc,
-      imageUrl: poster,
-      isSeries: true,
-      seasons: episodes.isEmpty
-          ? const []
-          : [SeasonModel(number: 1, episodes: episodes)],
+      url: path,
+      title: title,
+      description: description,
+      imageUrl: imageUrl,
+      isSeries: isSeriesPath,
+      videoUrls: links,
     );
   }
 
   @override
   Future<EpisodeModel> getEpisodeHosts(EpisodeModel episode) async {
-    if (episode.videoUrls != null && episode.videoUrls!.isNotEmpty) {
-      return episode;
-    }
-    final postId = episode.url.split('/').where((e) => e.isNotEmpty).last;
     try {
-      final resp = await _dio.get('/posts/$postId');
-      if (resp.data is Map) {
-        final p = resp.data as Map;
-        final rawTitle = (p['title']?['rendered'] ?? '').toString();
-        final contentHtml = (p['content']?['rendered'] ?? '').toString();
-        final links = extractEmbedLinks(
-          contentHtml,
-          lang: extractLanguageFromTitle(rawTitle),
-        );
-        return episode.copyWith(videoUrls: links);
-      }
+      final epPath = normalizeSitePath(episode.url);
+      if (epPath.isEmpty) return episode.copyWith(videoUrls: const []);
+      final resp = await _webDio.get<String>(epPath);
+      final links = extractEmbedLinks(resp.data ?? '', lang: 'PL');
+      return episode.copyWith(videoUrls: links);
     } catch (e) {
-      debugPrint('Bajeczki episode hosts error ($postId): $e');
+      debugPrint('Bajeczki24 getEpisodeHosts(${episode.url}) error: $e');
+      return episode.copyWith(videoUrls: const []);
     }
-    return episode;
   }
 }

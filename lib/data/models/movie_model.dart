@@ -50,9 +50,8 @@ class MovieModel {
       if (lower.contains('tmdb.org') ||
           lower.contains('ekino.ws') ||
           lower.contains('obejrzyj.to') ||
-          lower.contains('filman.cc') ||
           lower.contains('docchi.pl') ||
-          lower.contains('bajeczki.org') ||
+          lower.contains('bajeczki24.pl') ||
           lower.contains('myanimelist.net') ||
           lower.contains('anilist.co') ||
           lower.contains('fwcdn.pl')) {
@@ -73,8 +72,7 @@ class MovieModel {
     };
     final lower = url.toLowerCase();
     final needsServiceCookies =
-        (service == SupportedService.filman && lower.contains('filman')) ||
-            (service == SupportedService.ekino && lower.contains('ekino'));
+        service == SupportedService.ekino && lower.contains('ekino');
     if (needsServiceCookies) {
       final cookies = getIt<Map<SupportedService, AuthRepository>>()[service]
           ?.getAccount()
@@ -88,11 +86,7 @@ class MovieModel {
           headers['Cookie'] = cookieStr;
         }
       }
-      if (service == SupportedService.ekino) {
-        headers['Referer'] = 'https://ekino.ws/';
-      } else if (service == SupportedService.filman) {
-        headers['Referer'] = 'https://filman.cc/';
-      }
+      headers['Referer'] = 'https://ekino.ws/';
     }
     return headers;
   }
@@ -106,8 +100,7 @@ class MovieModel {
     if (s.service == SupportedService.ekino) return 3;
     if (s.service == SupportedService.custom) return 4;
     if (s.service == SupportedService.bajeczki) return 5;
-    if (s.service == SupportedService.filman) return 6;
-    return 7;
+    return 6;
   }
 
   List<ServiceMovieModel> get _rankedPosterServices {

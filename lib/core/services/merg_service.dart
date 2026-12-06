@@ -125,6 +125,8 @@ class MergeService {
     final u = m.url.toLowerCase();
     final c = (m.category ?? '').toLowerCase();
     return u.contains('/serie/') ||
+        u.contains('/seriale/') ||
+        u.contains('/bajki/') ||
         u.contains('/s/') ||
         u.contains('serial') ||
         c.contains('serial');

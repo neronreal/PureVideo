@@ -417,30 +417,6 @@ class WebViewService {
                           source: _buildEkinoGateUnlockJs(url));
                       return;
                     }
-                    final cur = loadedUrl?.toString() ?? '';
-                    if (url.contains('filman.cc/logowanie') &&
-                        cur.contains('filman.cc') &&
-                        !cur.contains('/logowanie') &&
-                        !cur.contains('/rejestracja') &&
-                        !cur.contains('/przypomnij')) {
-                      final html = await controller.evaluateJavascript(
-                          source: 'document.documentElement.innerHTML');
-                      if (html != null &&
-                          (html.toString().contains('wyloguj') ||
-                              html.toString().contains('item-list'))) {
-                        final allCookies = await CookieManager.instance()
-                            .getCookies(url: WebUri('https://filman.cc'));
-                        if (allCookies.isNotEmpty && !completer.isCompleted) {
-                          final cookieStr = allCookies
-                              .map((c) => '${c.name}=${c.value}')
-                              .join('; ');
-                          completer.complete(jsonEncode(
-                              {'success': true, 'cookies': cookieStr}));
-                          if (context.mounted) Navigator.of(context).pop();
-                          return;
-                        }
-                      }
-                    }
                     await controller.evaluateJavascript(source: jsCode);
                   } catch (e) {
                     debugPrint('Błąd wykonywania JavaScript: $e');

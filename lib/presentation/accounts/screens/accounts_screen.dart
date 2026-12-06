@@ -14,7 +14,6 @@ class AccountsScreen extends StatelessWidget {
   const AccountsScreen({super.key});
 
   static const _activeServices = [
-    SupportedService.filman,
     SupportedService.obejrzyjto,
     SupportedService.ekino,
     SupportedService.docchi,
@@ -46,7 +45,8 @@ class AccountsScreen extends StatelessWidget {
       body: BlocBuilder<AccountsBloc, AccountsState>(
         builder: (context, state) {
           final visibleAccounts = Map.fromEntries(
-            state.accounts.entries.where((e) => !e.key.isExtraSource),
+            state.accounts.entries
+                .where((e) => !e.key.isExtraSource && !e.key.isRetired),
           );
 
           return SingleChildScrollView(

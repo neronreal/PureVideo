@@ -7,7 +7,6 @@ import 'package:purevideo/core/utils/device_utils.dart';
 import 'package:purevideo/core/utils/tv_nav_controller.dart';
 import 'package:purevideo/di/injection_container.dart';
 import 'package:purevideo/presentation/settings/widgets/app_update_dialog.dart';
-import 'package:purevideo/presentation/settings/widgets/owner_auth_dialog.dart';
 import 'package:purevideo/presentation/settings/widgets/settings_item.dart';
 import 'package:purevideo/presentation/settings/widgets/settings_listenable.dart';
 import 'package:purevideo/presentation/settings/widgets/settings_section.dart';
@@ -58,13 +57,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     icon: Icons.admin_panel_settings_outlined,
                     title: 'Źródła dodatkowe',
                     subtitle: _settingsService.extraSourcesEnabled
-                        ? 'Włączone • dotknij, aby wejść (wymaga zatwierdzenia admina)'
-                        : 'Wyłączone • dotknij, aby wejść (wymaga zatwierdzenia admina)',
+                        ? 'Włączone • dotknij, aby dodać filmy, seriale lub strony'
+                        : 'Wyłączone • dotknij, aby wejść i dodać własne źródła',
                     onTap: () async {
-                      final pin = await OwnerAuthGate.authorizeEntry(context);
-                      if (pin == null || pin.isEmpty || !context.mounted) {
-                        return;
-                      }
                       await context.pushNamed('extra_sources');
                     },
                     trailing: ExcludeFocus(

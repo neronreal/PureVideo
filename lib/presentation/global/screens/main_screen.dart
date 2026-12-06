@@ -1,14 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
-import 'package:purevideo/core/services/app_update_service.dart';
 import 'package:purevideo/core/services/watched_service.dart';
 import 'package:purevideo/core/utils/device_utils.dart';
 import 'package:purevideo/core/utils/tv_nav_controller.dart';
 import 'package:purevideo/di/injection_container.dart';
 import 'package:purevideo/presentation/global/widgets/purevideo_logo.dart';
 import 'package:purevideo/presentation/global/widgets/tv_focusable.dart';
-import 'package:purevideo/presentation/settings/widgets/app_update_dialog.dart';
 
 class MainScreen extends StatefulWidget {
   final StatefulNavigationShell navigationShell;
@@ -20,126 +18,16 @@ class MainScreen extends StatefulWidget {
 }
 
 class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
-  bool _dismissedBanner = false;
-  String? _autoPromptedUpdateId;
   final TvNavController _tvNav = TvNavController.instance;
-
-  bool _hasVisibleUpdateBanner() {
-    return getIt<AppUpdateService>().availableUpdate.value != null &&
-        !_dismissedBanner;
-  }
-
-  Widget _buildUpdateBanner(BuildContext context) {
-    return ValueListenableBuilder<AppUpdateInfo?>(
-      valueListenable: getIt<AppUpdateService>().availableUpdate,
-      builder: (context, update, _) {
-        if (update == null || _dismissedBanner) {
-          return const SizedBox.shrink();
-        }
-        final isDev = update.channel == AppUpdateChannel.dev;
-        return Material(
-          color: isDev ? const Color(0xFF4A3800) : const Color(0xFFB71C1C),
-          child: SafeArea(
-            bottom: false,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: TvFocusable(
-                      focusNode: _tvNav.updateBannerNode,
-                      ensureVisibleOnFocus: false,
-                      focusScale: 1.0,
-                      focusBorderColor: Colors.white,
-                      focusBorderWidth: 2.5,
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: () => AppUpdateDialog.show(context, update),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 6),
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.system_update,
-                              color: isDev ? Colors.amberAccent : Colors.white,
-                              size: 20,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                'Dostępna nowa wersja: ${update.name} (v${update.version}) • Kliknij aby pobrać',
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  TvFocusable(
-                    focusNode: _tvNav.updateBannerCloseNode,
-                    ensureVisibleOnFocus: false,
-                    focusScale: 1.0,
-                    focusBorderColor: Colors.white,
-                    focusBorderWidth: 2.0,
-                    borderRadius: BorderRadius.circular(8),
-                    onTap: () {
-                      final idx = widget.navigationShell.currentIndex;
-                      setState(() => _dismissedBanner = true);
-                      _tvNav.focusActiveTopNav(idx);
-                    },
-                    child: const Padding(
-                      padding: EdgeInsets.all(8),
-                      child: Icon(
-                        Icons.close,
-                        color: Colors.white,
-                        size: 18,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    final updateNotifier = getIt<AppUpdateService>().availableUpdate;
-    updateNotifier.addListener(_onAvailableUpdateChanged);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _onAvailableUpdateChanged();
-    });
-  }
-
-  void _onAvailableUpdateChanged() {
-    if (!mounted) return;
-    final upd = getIt<AppUpdateService>().availableUpdate.value;
-    if (upd == null || _autoPromptedUpdateId == upd.id) return;
-    _autoPromptedUpdateId = upd.id;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      AppUpdateDialog.show(context, upd);
-    });
   }
 
   @override
   void dispose() {
-    getIt<AppUpdateService>().availableUpdate.removeListener(
-      _onAvailableUpdateChanged,
-    );
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -185,30 +73,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       return null;
     }
 
-    // 1. Update banner navigation
-    if (_tvNav.isUpdateBannerFocused()) {
-      switch (intent.direction) {
-        case TraversalDirection.down:
-          _tvNav.focusActiveTopNav(currentIndex);
-          return null;
-        case TraversalDirection.right:
-          if (_tvNav.updateBannerNode.hasFocus &&
-              _tvNav.updateBannerCloseNode.canRequestFocus) {
-            _tvNav.updateBannerCloseNode.requestFocus();
-          }
-          return null;
-        case TraversalDirection.left:
-          if (_tvNav.updateBannerCloseNode.hasFocus &&
-              _tvNav.updateBannerNode.canRequestFocus) {
-            _tvNav.updateBannerNode.requestFocus();
-          }
-          return null;
-        case TraversalDirection.up:
-          return null;
-      }
-    }
-
-    // 2. Top Navigation Bar (Accounts, Szukaj, Główna, Seriale, Filmy, Moja lista, Ustawienia)
+    // 1. Top Navigation Bar (Accounts, Szukaj, Główna, Seriale, Filmy, Moja lista, Ustawienia)
     if (_tvNav.isTopNavFocused()) {
       final nodes = _tvNav.orderedTopNavNodes;
       final idx = nodes.indexWhere((n) => n.hasFocus);
@@ -226,10 +91,6 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
           }
           return null;
         case TraversalDirection.up:
-          if (_hasVisibleUpdateBanner() &&
-              _tvNav.updateBannerNode.canRequestFocus) {
-            _tvNav.updateBannerNode.requestFocus();
-          }
           return null;
         case TraversalDirection.down:
           _focusActiveTabContent(currentIndex);
@@ -289,10 +150,6 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
         if (isWide) {
-          if (_tvNav.isUpdateBannerFocused()) {
-            _tvNav.focusActiveTopNav(currentIndex);
-            return;
-          }
           if (currentIndex != 0) {
             _onSelectBranch(0, homeFilter: HomeTabFilter.all);
             WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -324,7 +181,6 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                 },
                 child: Column(
                   children: [
-                    _buildUpdateBanner(context),
                   ValueListenableBuilder<HomeTabFilter>(
                     valueListenable: _tvNav.homeFilter,
                     builder: (context, homeFilter, _) {
@@ -353,7 +209,6 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
           : Scaffold(
               body: Column(
                 children: [
-                  _buildUpdateBanner(context),
                   Expanded(child: widget.navigationShell),
                 ],
               ),

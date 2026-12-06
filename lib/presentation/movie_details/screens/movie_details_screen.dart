@@ -600,7 +600,7 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
               if (ep == null) continue;
               try {
                 final withHosts = await repo.getEpisodeHosts(ep);
-                final srcName = service.service.displayName;
+                final srcName = service.service.sourceLabel;
                 final tagged = (withHosts.videoUrls ?? const <HostLink>[])
                     .map((l) => l.sourceName != null
                         ? l

@@ -99,7 +99,7 @@ class ExtraMediaLink {
   String get hostBadge {
     final lower = url.toLowerCase();
     if (lower.contains('vider.info') || lower.contains('vider.pl')) {
-      return 'Vider.info';
+      return 'Vider';
     }
     if (lower.contains('cda.pl')) {
       return 'CDA';

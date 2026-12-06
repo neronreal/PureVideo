@@ -523,7 +523,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
               : null;
           if (episode == null) continue;
 
-          final srcName = service.service.displayName;
+          final srcName = service.service.sourceLabel;
           if (episode.videoUrls != null && episode.videoUrls!.isNotEmpty) {
             final tagged = episode.videoUrls!
                 .map((l) => l.sourceName != null

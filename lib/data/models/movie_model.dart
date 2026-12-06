@@ -331,7 +331,7 @@ class MovieDetailsModel {
       .expand((s) => (s.videoUrls ?? const <HostLink>[]).map(
             (l) => l.sourceName != null
                 ? l
-                : l.copyWith(sourceName: s.service.displayName),
+                : l.copyWith(sourceName: s.service.sourceLabel),
           ))
       .toList();
 

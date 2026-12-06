@@ -38,6 +38,11 @@ extension SupportedServiceExtension on SupportedService {
         SupportedService.custom => 'Źródła dodatkowe',
       };
 
+  String get sourceLabel => switch (this) {
+        SupportedService.custom => 'Źródło dodatkowe',
+        _ => displayName,
+      };
+
   String get image => switch (this) {
         SupportedService.filman =>
           'https://filman.cc/public/dist/images/logo.png',

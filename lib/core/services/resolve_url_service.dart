@@ -1316,7 +1316,7 @@ class ResolveUrlService {
                 url: probed.$1,
                 lang: link.lang,
                 quality: link.quality.isNotEmpty ? link.quality : 'HD',
-                host: 'Vider.info',
+                host: 'Vider',
                 headers: probed.$2,
               ),
             ];
@@ -1346,7 +1346,7 @@ class ResolveUrlService {
               url: probed.$1,
               lang: link.lang,
               quality: link.quality.isNotEmpty ? link.quality : 'HD',
-              host: 'Vider.info',
+              host: 'Vider',
               headers: probed.$2,
             ),
           ];
@@ -1414,7 +1414,7 @@ class ResolveUrlService {
                   url: probed.$1,
                   lang: link.lang,
                   quality: link.quality.isNotEmpty ? link.quality : 'HD',
-                  host: 'Vider.info',
+                  host: 'Vider',
                   headers: probed.$2,
                 ),
               ];
@@ -1424,7 +1424,7 @@ class ResolveUrlService {
                 url: wvStream,
                 lang: link.lang,
                 quality: link.quality.isNotEmpty ? link.quality : 'HD',
-                host: 'Vider.info',
+                host: 'Vider',
                 headers: wvHeaders,
               ),
             ];
@@ -1643,7 +1643,6 @@ class ResolveUrlService {
               };
               final cdaSources = <VideoSource>[];
               final seenCdaUrls = <String>{};
-              var bestQual = '';
 
               final mpdUrl = (video['manifest'] ?? '').toString().trim();
               if (mpdUrl.startsWith('http')) {
@@ -1757,8 +1756,15 @@ class ResolveUrlService {
 
                     if (videoEntries.isNotEmpty) {
                       videoEntries.sort((a, b) => b.key.compareTo(a.key));
-                      cdaSources.addAll(videoEntries.map((e) => e.value));
-                      bestQual = videoEntries.first.value.quality;
+                      final seenQuals = <String>{};
+                      for (final e in videoEntries) {
+                        if (seenQuals.add(e.value.quality)) {
+                          cdaSources.add(e.value);
+                        }
+                      }
+                      if (cdaSources.isNotEmpty) {
+                        return cdaSources;
+                      }
                     }
                   }
                 } catch (_) {}
@@ -1772,9 +1778,7 @@ class ResolveUrlService {
                     VideoSource(
                       url: mp4Url,
                       lang: link.lang,
-                      quality: link.quality.isNotEmpty
-                          ? link.quality
-                          : (bestQual.isNotEmpty ? bestQual : 'HD'),
+                      quality: link.quality.isNotEmpty ? link.quality : 'HD',
                       host: 'CDA',
                       headers: cdaHeaders,
                     ),
@@ -1784,14 +1788,14 @@ class ResolveUrlService {
 
               final appleUrl =
                   (video['manifest_apple'] ?? '').toString().trim();
-              if (appleUrl.startsWith('http') && seenCdaUrls.add(appleUrl)) {
+              if (cdaSources.isEmpty &&
+                  appleUrl.startsWith('http') &&
+                  seenCdaUrls.add(appleUrl)) {
                 cdaSources.add(
                   VideoSource(
                     url: appleUrl,
                     lang: link.lang,
-                    quality: bestQual.isNotEmpty
-                        ? bestQual
-                        : (link.quality.isNotEmpty ? link.quality : 'HD'),
+                    quality: link.quality.isNotEmpty ? link.quality : 'HD',
                     host: 'CDA (HLS)',
                     headers: cdaHeaders,
                   ),

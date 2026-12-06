@@ -483,28 +483,14 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                      Row(
-                                        children: [
-                                          Flexible(
-                                            child: Text(
-                                              'Link #${idx + 1} • $cleanHost',
-                                              overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
-                                                color: Colors.white,
-                                                fontSize: 15,
-                                                fontWeight: FontWeight.w800,
-                                              ),
-                                            ),
-                                          ),
-                                          if (idx == 0) ...[
-                                            const SizedBox(width: 8),
-                                            _buildSourceBadge(
-                                              'Polecany',
-                                              _kNetflixRed,
-                                              Colors.white,
-                                            ),
-                                          ],
-                                        ],
+                                      Text(
+                                        'Link #${idx + 1} • $cleanHost',
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w800,
+                                        ),
                                       ),
                                       const SizedBox(height: 6),
                                       Wrap(

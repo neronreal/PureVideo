@@ -127,8 +127,10 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       _audioSession?.setActive(false);
     } catch (_) {}
     try {
+      _mediaService.audioHandler.clearCallbacks();
       _mediaService.audioHandler.playbackState.add(PlaybackState(
         playing: false,
+        processingState: AudioProcessingState.idle,
       ));
     } catch (_) {}
     _saveWatchedProgress(null, true);
@@ -460,6 +462,32 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       errorMessage: null,
     ));
 
+    _mediaService.audioHandler.attachCallbacks(
+      onPlay: () {
+        if (!isClosed && !state.isPlaying) add(const PlayPause());
+      },
+      onPause: () {
+        if (!isClosed && state.isPlaying) add(const PlayPause());
+      },
+      onSeek: (pos) {
+        if (!isClosed && state.duration.inMilliseconds > 0) {
+          add(SeekTo(
+            position: (pos.inMilliseconds / state.duration.inMilliseconds)
+                .clamp(0.0, 1.0),
+          ));
+        }
+      },
+      onFastForward: () {
+        if (!isClosed) add(const SeekWithDirection(isForward: true));
+      },
+      onRewind: () {
+        if (!isClosed) add(const SeekWithDirection(isForward: false));
+      },
+      onStop: () {
+        if (!isClosed && state.isPlaying) add(const PlayPause());
+      },
+    );
+
     add(const LoadVideoSources());
   }
 
@@ -503,10 +531,9 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
                 break;
               }
             }
+          } else if (_seasonIndex! < svcSeasons.length) {
+            season = svcSeasons[_seasonIndex!];
           }
-          season ??= (_seasonIndex! < svcSeasons.length)
-              ? svcSeasons[_seasonIndex!]
-              : null;
           if (season == null || season.episodes.isEmpty) continue;
 
           EpisodeModel? episode;
@@ -517,10 +544,9 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
                 break;
               }
             }
+          } else if (_episodeIndex! < season.episodes.length) {
+            episode = season.episodes[_episodeIndex!];
           }
-          episode ??= (_episodeIndex! < season.episodes.length)
-              ? season.episodes[_episodeIndex!]
-              : null;
           if (episode == null) continue;
 
           final srcName = service.service.sourceLabel;
@@ -949,9 +975,24 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     if (!_mediaItemAdded && _movie != null) {
       _mediaItemAdded = true;
       final poster = MovieModel.normalizePosterUrl(_movie!.imageUrl);
+      String subtitle = 'PureVideo';
+      if (_movie!.isSeries &&
+          _seasonIndex != null &&
+          _episodeIndex != null &&
+          _movie!.seasons != null &&
+          _seasonIndex! < _movie!.seasons!.length &&
+          _episodeIndex! < _movie!.seasons![_seasonIndex!].episodes.length) {
+        final s = _movie!.seasons![_seasonIndex!];
+        final e = s.episodes[_episodeIndex!];
+        subtitle = e.title.trim().isNotEmpty
+            ? 'S${s.number}:E${e.number} • ${e.title.trim()}'
+            : 'Sezon ${s.number}, Odcinek ${e.number}';
+      }
       _mediaService.audioHandler.add(MediaItem(
-        id: _movie!.title,
+        id: '${_movie!.title}|$subtitle',
         title: _movie!.title,
+        artist: subtitle,
+        album: _movie!.title,
         artUri: poster.startsWith('http') ? Uri.tryParse(poster) : null,
         duration: state.duration,
       ));
@@ -1000,8 +1041,10 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       _audioSession?.setActive(false);
     } catch (_) {}
     try {
+      _mediaService.audioHandler.clearCallbacks();
       _mediaService.audioHandler.playbackState.add(PlaybackState(
         playing: false,
+        processingState: AudioProcessingState.idle,
       ));
     } catch (_) {}
     _saveWatchedProgress(null, true);
@@ -1139,12 +1182,28 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
   void _updateNotification() {
     try {
       _mediaService.audioHandler.playbackState.add(PlaybackState(
+        controls: [
+          MediaControl.rewind,
+          if (state.isPlaying) MediaControl.pause else MediaControl.play,
+          MediaControl.fastForward,
+        ],
+        systemActions: const {
+          MediaAction.seek,
+          MediaAction.play,
+          MediaAction.pause,
+          MediaAction.playPause,
+          MediaAction.rewind,
+          MediaAction.fastForward,
+          MediaAction.stop,
+        },
+        androidCompactActionIndices: const [0, 1, 2],
         playing: state.isPlaying,
         updatePosition: _latestPosition,
         processingState: state.isBuffering
             ? AudioProcessingState.buffering
             : AudioProcessingState.ready,
         bufferedPosition: state.duration,
+        speed: state.isPlaying ? 1.0 : 0.0,
       ));
     } catch (_) {}
   }

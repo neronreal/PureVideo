@@ -584,8 +584,6 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
                   break;
                 }
               }
-              season ??=
-                  (seasonIdx < svcSeasons.length) ? svcSeasons[seasonIdx] : null;
               if (season == null || season.episodes.isEmpty) continue;
               EpisodeModel? ep;
               for (final e in season.episodes) {
@@ -594,9 +592,6 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
                   break;
                 }
               }
-              ep ??= (episodeIndex < season.episodes.length)
-                  ? season.episodes[episodeIndex]
-                  : null;
               if (ep == null) continue;
               try {
                 final withHosts = await repo.getEpisodeHosts(ep);

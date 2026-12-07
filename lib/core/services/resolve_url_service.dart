@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
 import 'package:flutter/foundation.dart';
+import 'package:purevideo/core/services/mega_proxy_service.dart';
 import 'package:purevideo/core/services/webview_service.dart';
 import 'package:purevideo/core/utils/global_context.dart';
 import 'package:purevideo/data/models/link_model.dart';
@@ -1462,6 +1463,260 @@ class ResolveUrlService {
     return const [];
   }
 
+  String? _extractBalancedJsonObject(String text, int braceStart) {
+    if (braceStart < 0 || braceStart >= text.length || text[braceStart] != '{') {
+      return null;
+    }
+    int depth = 0;
+    bool inStr = false;
+    bool esc = false;
+    for (int i = braceStart; i < text.length; i++) {
+      final ch = text[i];
+      if (inStr) {
+        if (esc) {
+          esc = false;
+        } else if (ch == '\\') {
+          esc = true;
+        } else if (ch == '"') {
+          inStr = false;
+        }
+      } else {
+        if (ch == '"') {
+          inStr = true;
+        } else if (ch == '{') {
+          depth++;
+        } else if (ch == '}') {
+          depth--;
+          if (depth == 0) {
+            return text.substring(braceStart, i + 1);
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  Future<List<VideoSource>> _resolveMegaInDart(
+    HostLink link,
+    String currentUrl,
+  ) async {
+    try {
+      final localUrl =
+          await getIt<MegaProxyService>().resolveAndRegister(currentUrl);
+      if (localUrl == null || localUrl.isEmpty) return const [];
+      return [
+        VideoSource(
+          url: localUrl,
+          lang: link.lang,
+          quality: link.quality.isNotEmpty ? link.quality : 'HD',
+          host: 'MEGA',
+        ),
+      ];
+    } catch (e) {
+      debugPrint('MEGA resolve error ($currentUrl): $e');
+      return const [];
+    }
+  }
+
+  Future<List<VideoSource>> _resolveGoogleDriveInDart(
+    HostLink link,
+    String currentUrl,
+  ) async {
+    try {
+      final idMatch = RegExp(
+        r'(?:/file/d/|/d/|[?&]id=)([a-zA-Z0-9_-]{15,})',
+      ).firstMatch(currentUrl);
+      if (idMatch == null) return const [];
+      final fileId = idMatch.group(1)!;
+      final hdrs = <String, String>{
+        'User-Agent': WebViewService.cleanUserAgent,
+      };
+      final baseDl =
+          'https://drive.usercontent.google.com/download?id=$fileId&export=download&confirm=t';
+
+      final probeResp = await _extDio.get(
+        baseDl,
+        options: Options(
+          headers: {...hdrs, 'Range': 'bytes=0-2047'},
+          responseType: ResponseType.bytes,
+          validateStatus: (s) => s != null && s < 500,
+        ),
+      );
+      final ct =
+          (probeResp.headers.value('content-type') ?? '').toLowerCase();
+      if (probeResp.statusCode == 206 ||
+          ct.startsWith('video/') ||
+          ct.contains('octet-stream')) {
+        final finalUrl = probeResp.realUri.toString().startsWith('http')
+            ? probeResp.realUri.toString()
+            : baseDl;
+        return [
+          VideoSource(
+            url: finalUrl,
+            lang: link.lang,
+            quality: link.quality.isNotEmpty ? link.quality : 'HD',
+            host: 'Google Drive',
+            headers: hdrs,
+          ),
+        ];
+      }
+
+      if (ct.contains('html') && probeResp.data is List<int>) {
+        final htmlStr = utf8.decode(probeResp.data as List<int>, allowMalformed: true);
+        final uuidM = RegExp(r'name="uuid"\s+value="([^"]+)"').firstMatch(htmlStr);
+        final confM = RegExp(r'name="confirm"\s+value="([^"]+)"').firstMatch(htmlStr);
+        if (uuidM != null) {
+          final conf = Uri.encodeQueryComponent(confM?.group(1) ?? 't');
+          final uuid = Uri.encodeQueryComponent(uuidM.group(1)!);
+          final confirmDl =
+              'https://drive.usercontent.google.com/download?id=$fileId&export=download&confirm=$conf&uuid=$uuid';
+          final p2 = await _extDio.get(
+            confirmDl,
+            options: Options(
+              headers: {...hdrs, 'Range': 'bytes=0-1'},
+              responseType: ResponseType.bytes,
+              validateStatus: (s) => s != null && s < 500,
+            ),
+          );
+          final ct2 = (p2.headers.value('content-type') ?? '').toLowerCase();
+          if (p2.statusCode == 206 ||
+              ct2.startsWith('video/') ||
+              ct2.contains('octet-stream')) {
+            return [
+              VideoSource(
+                url: p2.realUri.toString().startsWith('http')
+                    ? p2.realUri.toString()
+                    : confirmDl,
+                lang: link.lang,
+                quality: link.quality.isNotEmpty ? link.quality : 'HD',
+                host: 'Google Drive',
+                headers: hdrs,
+              ),
+            ];
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('Google Drive resolve error ($currentUrl): $e');
+    }
+    return const [];
+  }
+
+  Future<List<VideoSource>> _resolveRumbleInDart(
+    HostLink link,
+    String currentUrl,
+  ) async {
+    try {
+      final hdrs = <String, String>{
+        'User-Agent': WebViewService.cleanUserAgent,
+        'Referer': 'https://rumble.com/',
+        'Origin': 'https://rumble.com',
+      };
+      var embedUrl = currentUrl;
+      final resp = await _extDio.get<String>(
+        currentUrl,
+        options: Options(
+          headers: hdrs,
+          validateStatus: (s) => s != null && s < 500,
+        ),
+      );
+      if ((resp.statusCode ?? 500) >= 400) return const [];
+      var htmlStr = resp.data ?? '';
+
+      var uaStartMatch = RegExp(r'"ua"\s*:\s*\{').firstMatch(htmlStr);
+      if (uaStartMatch == null) {
+        final embMatch =
+            RegExp(r'https://rumble\.com/embed/(v[a-z0-9]+)', caseSensitive: false)
+                .firstMatch(htmlStr);
+        final vidMatch = RegExp(r'"video"\s*:\s*"(v[a-z0-9]+)"', caseSensitive: false)
+            .firstMatch(htmlStr);
+        final vid = embMatch?.group(1) ?? vidMatch?.group(1);
+        if (vid != null) {
+          embedUrl = 'https://rumble.com/embed/$vid/';
+          final eResp = await _extDio.get<String>(
+            embedUrl,
+            options: Options(headers: hdrs),
+          );
+          htmlStr = eResp.data ?? '';
+          uaStartMatch = RegExp(r'"ua"\s*:\s*\{').firstMatch(htmlStr);
+        }
+      }
+
+      if (uaStartMatch == null) return const [];
+      final braceIdx = htmlStr.indexOf('{', uaStartMatch.start);
+      final rawJson = _extractBalancedJsonObject(htmlStr, braceIdx);
+      if (rawJson == null) return const [];
+      final uaMap = jsonDecode(rawJson);
+      if (uaMap is! Map) return const [];
+
+      final out = <VideoSource>[];
+      final seenUrls = <String>{};
+      final addedQuals = <String>{};
+
+      void addFormatGroup(dynamic group) {
+        if (group is! Map) return;
+        final entries = <({int h, String qLabel, String url})>[];
+        for (final entry in group.entries) {
+          final key = entry.key.toString();
+          final val = entry.value;
+          if (val is! Map) continue;
+          final sUrl = (val['url'] ?? '').toString().trim();
+          if (!sUrl.startsWith('http')) continue;
+          final meta = val['meta'];
+          final hMeta = meta is Map ? ((meta['h'] as num?)?.toInt() ?? 0) : 0;
+          final hKey = int.tryParse(key) ?? hMeta;
+          if (hKey > 0 && hKey < 360) continue;
+          final qLabel = hKey >= 2100
+              ? '2160p'
+              : hKey >= 1000
+                  ? '1080p'
+                  : hKey >= 700
+                      ? '720p'
+                      : hKey >= 460
+                          ? '480p'
+                          : hKey >= 340
+                              ? '360p'
+                              : (hKey > 0 ? '${hKey}p' : 'HD');
+          entries.add((h: hKey, qLabel: qLabel, url: sUrl));
+        }
+        entries.sort((a, b) => b.h.compareTo(a.h));
+        for (final e in entries) {
+          if (!seenUrls.add(e.url) || !addedQuals.add(e.qLabel)) continue;
+          out.add(VideoSource(
+            url: e.url,
+            lang: link.lang,
+            quality: e.qLabel,
+            host: 'Rumble (${e.qLabel})',
+            headers: hdrs,
+          ));
+        }
+      }
+
+      addFormatGroup(uaMap['mp4']);
+      addFormatGroup(uaMap['tar']);
+
+      if (out.isEmpty && uaMap['hls'] is Map) {
+        final auto = (uaMap['hls'] as Map)['auto'];
+        if (auto is Map) {
+          final hlsUrl = (auto['url'] ?? '').toString().trim();
+          if (hlsUrl.startsWith('http')) {
+            out.add(VideoSource(
+              url: hlsUrl,
+              lang: link.lang,
+              quality: link.quality.isNotEmpty ? link.quality : 'HD',
+              host: 'Rumble',
+              headers: hdrs,
+            ));
+          }
+        }
+      }
+      return out;
+    } catch (e) {
+      debugPrint('Rumble resolve error ($currentUrl): $e');
+      return const [];
+    }
+  }
+
   Future<List<VideoSource>> _resolveDirectInDart(
       HostLink link, String cleanedUrl,
       {bool allowByse = true}) async {
@@ -1472,6 +1727,16 @@ class ResolveUrlService {
         return _resolveViderInDart(link, currentUrl);
       }
       final lowerCur = currentUrl.toLowerCase();
+      if (lowerCur.contains('mega.nz') || lowerCur.contains('mega.co.nz')) {
+        return _resolveMegaInDart(link, currentUrl);
+      }
+      if (lowerCur.contains('drive.google.com') ||
+          lowerCur.contains('docs.google.com')) {
+        return _resolveGoogleDriveInDart(link, currentUrl);
+      }
+      if (lowerCur.contains('rumble.com')) {
+        return _resolveRumbleInDart(link, currentUrl);
+      }
       if (lowerCur.contains('mfw09.') || lowerCur.contains('byse')) {
         if (!allowByse) return const [];
         final fastUri = Uri.tryParse(currentUrl);

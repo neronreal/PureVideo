@@ -12,6 +12,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:pip/pip.dart';
 import 'package:purevideo/core/services/cast_proxy_service.dart';
 import 'package:purevideo/core/services/media_service.dart';
+import 'package:purevideo/core/services/settings_service.dart';
 import 'package:purevideo/core/services/watched_service.dart';
 import 'package:purevideo/core/utils/supported_enum.dart';
 import 'package:purevideo/data/models/link_model.dart';
@@ -49,6 +50,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
   final Map<SupportedService, MovieRepository> _movieRepositories =
       getIt<Map<SupportedService, MovieRepository>>();
   final MediaService _mediaService = getIt<MediaService>();
+  final SettingsService _settingsService = getIt<SettingsService>();
 
   AudioSession? _audioSession;
 
@@ -599,7 +601,8 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
 
       if (movieDetails.directUrls != null &&
           movieDetails.directUrls!.isNotEmpty) {
-        final sources = movieDetails.directUrls!;
+        final sources =
+            _settingsService.filterSourcesByQuality(movieDetails.directUrls!);
         final idx = (_initialSourceIndex != null &&
                 _initialSourceIndex! >= 0 &&
                 _initialSourceIndex! < sources.length)

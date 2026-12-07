@@ -64,16 +64,19 @@ class DocchiMovieRepository implements MovieRepository {
     final h = hosting.toLowerCase();
     if (h.contains('cda')) return 0;
     if (h.contains('byse') || h.contains('filemoon')) return 1;
-    if (h.contains('vidara')) return 2;
-    if (h.contains('lulustream') || h.contains('luluvdo')) return 3;
+    if (h.contains('gdrive') || h.contains('google drive')) return 2;
+    if (h.contains('rumble')) return 3;
+    if (h.contains('vidara')) return 4;
+    if (h.contains('mega')) return 5;
+    if (h.contains('lulustream') || h.contains('luluvdo')) return 6;
     if (h.contains('earnvids') || h.contains('vidhide') || h.contains('filelions')) {
-      return 4;
+      return 7;
     }
-    if (h.contains('dood') || h.contains('playmogo')) return 5;
-    if (h.contains('mp4upload')) return 6;
-    if (h.contains('ok')) return 7;
-    if (h.contains('vidmoly')) return 8;
-    if (h.contains('streamtape')) return 9;
+    if (h.contains('dood') || h.contains('playmogo')) return 8;
+    if (h.contains('mp4upload')) return 9;
+    if (h.contains('ok')) return 10;
+    if (h.contains('vidmoly')) return 11;
+    if (h.contains('streamtape')) return 12;
     return 15;
   }
 
@@ -93,14 +96,15 @@ class DocchiMovieRepository implements MovieRepository {
       final hosting = (item['player_hosting'] ?? '').toString().trim();
       final hLower = hosting.toLowerCase();
       // Skip hostings without extractable embed streams
-      if (hLower.contains('mega') ||
-          hLower.contains('google drive') ||
-          hLower.contains('gdrive') ||
-          hLower.contains('lycoris')) {
+      if (hLower.contains('lycoris')) {
         continue;
       }
 
-      final translator = (item['translator_title'] ?? '').toString().trim();
+      final translator = (item['translator_title'] ?? '')
+          .toString()
+          .replaceAll('\u00a0', ' ')
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim();
       final langLabel = translator.isNotEmpty && hosting.isNotEmpty
           ? 'Napisy PL • $translator ($hosting)'
           : (hosting.isNotEmpty ? 'Napisy PL ($hosting)' : 'Napisy PL');

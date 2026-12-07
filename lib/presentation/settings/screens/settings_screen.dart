@@ -57,7 +57,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     icon: Icons.admin_panel_settings_outlined,
                     title: 'Źródła dodatkowe',
                     subtitle: _settingsService.extraSourcesEnabled
-                        ? 'Włączone • dotknij, aby dodać filmy, seriale lub strony'
+                        ? 'Włączone • dotknij, aby dodać filmy i seriale'
                         : 'Wyłączone • dotknij, aby wejść i dodać własne źródła',
                     onTap: () async {
                       await context.pushNamed('extra_sources');
@@ -71,6 +71,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           if (value) {
                             getIt<ExtraSourcesService>().syncRemoteSources();
                           }
+                        },
+                      ),
+                    ),
+                  ),
+                  SettingsItem(
+                    icon: Icons.high_quality_outlined,
+                    title: 'Widoczność wideo w niskiej jakości (360p / 480p)',
+                    subtitle: _settingsService.showLowQualitySources
+                        ? 'Włączone • pokazuje też linki 360p i 480p'
+                        : 'Wyłączone • ukrywa 360p i 480p, gdy dostępne są lepsze',
+                    onTap: () {
+                      _settingsService.setShowLowQualitySources(
+                        !_settingsService.showLowQualitySources,
+                      );
+                    },
+                    trailing: ExcludeFocus(
+                      child: Switch(
+                        value: _settingsService.showLowQualitySources,
+                        onChanged: (value) {
+                          _settingsService.setShowLowQualitySources(value);
                         },
                       ),
                     ),

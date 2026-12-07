@@ -55,6 +55,14 @@ class VideoSource {
     return q;
   }
 
+  bool get isLowQuality {
+    final q = '$quality $host'.toLowerCase();
+    return q.contains('480') ||
+        q.contains('360') ||
+        q.contains('240') ||
+        RegExp(r'\bsd\b').hasMatch(q);
+  }
+
   String formatPickerTitle(int idx) {
     final cleanHost = host
         .replaceAll('(Web)', '')

@@ -364,7 +364,11 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
 
   void _showMovieLinksBottomSheet(
       BuildContext context, MovieDetailsState state) {
-    final sources = (state.movie?.directUrls ?? const <VideoSource>[]).where((s) => !s.host.contains('(Web)')).toList();
+    final sources = _settingsService.filterSourcesByQuality(
+      (state.movie?.directUrls ?? const <VideoSource>[])
+          .where((s) => !s.host.contains('(Web)'))
+          .toList(),
+    );
     if (sources.isEmpty) return;
 
     showModalBottomSheet(
@@ -620,7 +624,9 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
             );
             final resolved =
                 await videoSourceRepository.scrapeVideoUrls(tempModel);
-            return resolved.directUrls ?? const <VideoSource>[];
+            return _settingsService.filterSourcesByQuality(
+              resolved.directUrls ?? const <VideoSource>[],
+            );
           }(),
           builder: (ctx, snapshot) {
             final sources = snapshot.data ?? const <VideoSource>[];
@@ -847,9 +853,11 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
         .take(12)
         .toList();
 
-    final directSources = (movie.directUrls ?? const <VideoSource>[])
-        .where((s) => !s.host.contains('(Web)'))
-        .toList();
+    final directSources = _settingsService.filterSourcesByQuality(
+      (movie.directUrls ?? const <VideoSource>[])
+          .where((s) => !s.host.contains('(Web)'))
+          .toList(),
+    );
 
     final width = MediaQuery.sizeOf(context).width;
     final bool isWide = DeviceUtils.isWideLayout(context);

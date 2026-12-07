@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:hive_flutter/adapters.dart';
 import 'package:purevideo/core/utils/supported_enum.dart';
 import 'package:purevideo/data/models/movie_model.dart';
+import 'package:purevideo/data/repositories/video_source_repository.dart';
 
 class SettingsService {
   static const String _isDeveloperModeKey = 'isDeveloperMode';
@@ -24,6 +25,7 @@ class SettingsService {
   static const String _appIconKey = 'appIcon'; // 'default' or 'netflix'
   static const String _showPlayerSideSlidersKey = 'showPlayerSideSliders';
   static const String _showNextEpisodeButtonKey = 'showNextEpisodeButton';
+  static const String _showLowQualitySourcesKey = 'showLowQualitySources';
 
   static const MethodChannel _iconChannel = MethodChannel('purevideo/app_icon');
 
@@ -347,6 +349,19 @@ class SettingsService {
 
   void setShowNextEpisodeButton(bool value) {
     box.put(_showNextEpisodeButtonKey, value.toString());
+  }
+
+  bool get showLowQualitySources =>
+      (box.get(_showLowQualitySourcesKey) as String?) == 'true';
+
+  void setShowLowQualitySources(bool value) {
+    box.put(_showLowQualitySourcesKey, value.toString());
+  }
+
+  List<VideoSource> filterSourcesByQuality(List<VideoSource> sources) {
+    if (showLowQualitySources || sources.isEmpty) return sources;
+    final filtered = sources.where((s) => !s.isLowQuality).toList();
+    return filtered.isNotEmpty ? filtered : sources;
   }
 
   ThemeMode get theme {

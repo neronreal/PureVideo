@@ -3,7 +3,6 @@ import 'package:flutter_cast_framework/cast.dart';
 import 'package:get_it/get_it.dart';
 import 'package:purevideo/core/services/media_service.dart';
 import 'package:purevideo/core/services/cast_proxy_service.dart';
-import 'package:purevideo/core/services/mega_proxy_service.dart';
 import 'package:purevideo/core/services/merg_service.dart';
 import 'package:purevideo/core/services/settings_service.dart';
 import 'package:purevideo/core/services/watched_service.dart';
@@ -56,7 +55,6 @@ void setupInjection() {
   getIt.registerSingleton<ResolveUrlService>(ResolveUrlService(dio));
   getIt.registerSingleton<VideoSourceRepository>(VideoSourceRepository());
   getIt.registerSingleton<CastProxyService>(CastProxyService());
-  getIt.registerSingleton<MegaProxyService>(MegaProxyService());
   getIt.registerSingleton<MergeService>(MergeService());
   getIt.registerSingleton<MediaService>(MediaService());
   getIt.registerSingleton<SettingsService>(SettingsService());

@@ -67,14 +67,13 @@ class DocchiMovieRepository implements MovieRepository {
     if (h.contains('gdrive') || h.contains('google drive')) return 2;
     if (h.contains('rumble')) return 3;
     if (h.contains('vidara')) return 4;
-    if (h.contains('mega')) return 5;
-    if (h.contains('lulustream') || h.contains('luluvdo')) return 6;
+    if (h.contains('lulustream') || h.contains('luluvdo')) return 5;
     if (h.contains('earnvids') || h.contains('vidhide') || h.contains('filelions')) {
-      return 7;
+      return 6;
     }
-    if (h.contains('dood') || h.contains('playmogo')) return 8;
-    if (h.contains('vidmoly')) return 9;
-    if (h.contains('streamtape')) return 10;
+    if (h.contains('dood') || h.contains('playmogo')) return 7;
+    if (h.contains('vidmoly')) return 8;
+    if (h.contains('streamtape')) return 9;
     return 15;
   }
 
@@ -106,7 +105,10 @@ class DocchiMovieRepository implements MovieRepository {
           hLower.contains('yourupload') ||
           urlLower.contains('yourupload') ||
           hLower.contains('nanasubs') ||
-          urlLower.contains('nanasubs')) {
+          urlLower.contains('nanasubs') ||
+          hLower == 'mega' ||
+          urlLower.contains('mega.nz') ||
+          urlLower.contains('mega.co.nz')) {
         continue;
       }
 

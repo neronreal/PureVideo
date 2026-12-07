@@ -7,7 +7,6 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
 import 'package:flutter/foundation.dart';
-import 'package:purevideo/core/services/mega_proxy_service.dart';
 import 'package:purevideo/core/services/webview_service.dart';
 import 'package:purevideo/core/utils/global_context.dart';
 import 'package:purevideo/data/models/link_model.dart';
@@ -1496,28 +1495,6 @@ class ResolveUrlService {
     return null;
   }
 
-  Future<List<VideoSource>> _resolveMegaInDart(
-    HostLink link,
-    String currentUrl,
-  ) async {
-    try {
-      final localUrl =
-          await getIt<MegaProxyService>().resolveAndRegister(currentUrl);
-      if (localUrl == null || localUrl.isEmpty) return const [];
-      return [
-        VideoSource(
-          url: localUrl,
-          lang: link.lang,
-          quality: link.quality.isNotEmpty ? link.quality : 'HD',
-          host: 'MEGA',
-        ),
-      ];
-    } catch (e) {
-      debugPrint('MEGA resolve error ($currentUrl): $e');
-      return const [];
-    }
-  }
-
   Future<String?> _probeMp4Resolution(
     String url,
     Map<String, String> hdrs, {
@@ -1839,11 +1816,10 @@ class ResolveUrlService {
           lowerCur.contains('odnoklassniki') ||
           lowerCur.contains('mp4upload.') ||
           lowerCur.contains('yourupload.') ||
-          lowerCur.contains('nanasubs.')) {
+          lowerCur.contains('nanasubs.') ||
+          lowerCur.contains('mega.nz') ||
+          lowerCur.contains('mega.co.nz')) {
         return const [];
-      }
-      if (lowerCur.contains('mega.nz') || lowerCur.contains('mega.co.nz')) {
-        return _resolveMegaInDart(link, currentUrl);
       }
       if (lowerCur.contains('drive.google.com') ||
           lowerCur.contains('docs.google.com')) {

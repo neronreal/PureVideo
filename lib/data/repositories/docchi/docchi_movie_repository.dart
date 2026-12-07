@@ -73,10 +73,8 @@ class DocchiMovieRepository implements MovieRepository {
       return 7;
     }
     if (h.contains('dood') || h.contains('playmogo')) return 8;
-    if (h.contains('mp4upload')) return 9;
-    if (h.contains('ok')) return 10;
-    if (h.contains('vidmoly')) return 11;
-    if (h.contains('streamtape')) return 12;
+    if (h.contains('vidmoly')) return 9;
+    if (h.contains('streamtape')) return 10;
     return 15;
   }
 
@@ -95,8 +93,20 @@ class DocchiMovieRepository implements MovieRepository {
 
       final hosting = (item['player_hosting'] ?? '').toString().trim();
       final hLower = hosting.toLowerCase();
-      // Skip hostings without extractable embed streams
-      if (hLower.contains('lycoris')) {
+      final urlLower = playerUrl.toLowerCase();
+      // Skip unsupported, broken or spammy hostings
+      if (hLower.contains('lycoris') ||
+          hLower == 'ok' ||
+          hLower.contains('ok.ru') ||
+          hLower.contains('odnoklassniki') ||
+          urlLower.contains('ok.ru') ||
+          urlLower.contains('odnoklassniki') ||
+          hLower.contains('mp4upload') ||
+          urlLower.contains('mp4upload') ||
+          hLower.contains('yourupload') ||
+          urlLower.contains('yourupload') ||
+          hLower.contains('nanasubs') ||
+          urlLower.contains('nanasubs')) {
         continue;
       }
 
@@ -276,6 +286,7 @@ class DocchiMovieRepository implements MovieRepository {
       );
     }
 
+    final seasonNumber = _extractSeasonNumber(seriesData, slug);
     final episodes = availableEps
         .map((epNum) => EpisodeModel(
               number: epNum,
@@ -292,8 +303,45 @@ class DocchiMovieRepository implements MovieRepository {
       description: description,
       imageUrl: imageUrl,
       isSeries: true,
-      seasons: [SeasonModel(number: 1, episodes: episodes)],
+      seasons: [SeasonModel(number: seasonNumber, episodes: episodes)],
     );
+  }
+
+  static int _extractSeasonNumber(dynamic seriesData, String slug) {
+    final candidates = <String>[
+      if (seriesData is Map) (seriesData['title_en'] ?? '').toString(),
+      if (seriesData is Map) (seriesData['title'] ?? '').toString(),
+      slug,
+    ];
+    final numRx = RegExp(
+      r'(?:\b(?:season|sezon)\s*[-:]?\s*(\d{1,2})\b|\b(\d{1,2})(?:st|nd|rd|th)[-\s]+season\b|\bseason-(\d{1,2})\b)',
+      caseSensitive: false,
+    );
+    const wordOrdinals = <String, int>{
+      'second': 2,
+      'third': 3,
+      'fourth': 4,
+      'fifth': 5,
+    };
+    final wordRx = RegExp(
+      r'\b(second|third|fourth|fifth)[-\s]+season\b',
+      caseSensitive: false,
+    );
+    for (final raw in candidates) {
+      if (raw.isEmpty) continue;
+      final m = numRx.firstMatch(raw);
+      if (m != null) {
+        final str = m.group(1) ?? m.group(2) ?? m.group(3);
+        final val = str != null ? int.tryParse(str) : null;
+        if (val != null && val >= 1 && val <= 20) return val;
+      }
+      final wm = wordRx.firstMatch(raw);
+      if (wm != null) {
+        final wVal = wordOrdinals[wm.group(1)!.toLowerCase()];
+        if (wVal != null) return wVal;
+      }
+    }
+    return 1;
   }
 
   @override

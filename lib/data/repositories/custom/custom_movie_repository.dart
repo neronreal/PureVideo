@@ -81,7 +81,7 @@ class CustomMovieRepository implements MovieRepository {
 
     if (links.isEmpty) {
       final rx = RegExp(
-        r'''https?://(?:ebd\.cda\.pl|(?:www\.)?cda\.pl/video/|vider\.(?:info|pl)/|goodstream\.vip|voe\.sx|dood\.|lulustream\.|vidmoly\.|vidara\.|streamtape\.|mixdrop\.|mp4upload\.|ok\.ru)[^\s"'<>]+''',
+        r'''https?://(?:ebd\.cda\.pl|(?:www\.)?cda\.pl/video/|vider\.(?:info|pl)/|goodstream\.vip|voe\.sx|dood\.|lulustream\.|vidmoly\.|vidara\.|streamtape\.|mixdrop\.)[^\s"'<>]+''',
         caseSensitive: false,
       );
       for (final m in rx.allMatches(body)) {

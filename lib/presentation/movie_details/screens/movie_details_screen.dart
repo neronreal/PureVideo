@@ -1625,7 +1625,9 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
       }
     } else {
       if (state.movie!.isSeries) {
-        return 'Odtwórz sezon ${state.selectedSeasonIndex + 1}';
+        final sNum =
+            state.currentSeason?.number ?? (state.selectedSeasonIndex + 1);
+        return 'Odtwórz sezon $sNum';
       } else {
         return 'Odtwórz';
       }

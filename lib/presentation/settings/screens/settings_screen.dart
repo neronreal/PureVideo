@@ -77,10 +77,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                   SettingsItem(
                     icon: Icons.high_quality_outlined,
-                    title: 'Widoczność wideo w niskiej jakości (360p / 480p)',
+                    title: 'Niska jakość wideo',
                     subtitle: _settingsService.showLowQualitySources
                         ? 'Włączone • pokazuje też linki 360p i 480p'
-                        : 'Wyłączone • ukrywa 360p i 480p, gdy dostępne są lepsze',
+                        : 'Wyłączone • ukrywa linki 360p i 480p',
                     onTap: () {
                       _settingsService.setShowLowQualitySources(
                         !_settingsService.showLowQualitySources,

@@ -1518,6 +1518,93 @@ class ResolveUrlService {
     }
   }
 
+  Future<String?> _probeMp4Resolution(
+    String url,
+    Map<String, String> hdrs, {
+    Uint8List? initialBytes,
+  }) async {
+    try {
+      int pos = 0;
+      for (var step = 0; step < 10; step++) {
+        Uint8List? hdr;
+        if (initialBytes != null && pos + 16 <= initialBytes.length) {
+          hdr = Uint8List.sublistView(initialBytes, pos, pos + 16);
+        } else {
+          final r = await _extDio.get(
+            url,
+            options: Options(
+              headers: {...hdrs, 'Range': 'bytes=$pos-${pos + 15}'},
+              responseType: ResponseType.bytes,
+              receiveTimeout: const Duration(seconds: 4),
+              validateStatus: (s) => s != null && s < 500,
+            ),
+          );
+          if (r.statusCode != 206 || r.data is! List<int>) break;
+          final raw = r.data as List<int>;
+          if (raw.length < 16) break;
+          hdr = Uint8List.fromList(raw.sublist(0, 16));
+        }
+
+        final bd = ByteData.sublistView(hdr, 0, 16);
+        int sz = bd.getUint32(0, Endian.big);
+        final tag = String.fromCharCodes(hdr.sublist(4, 8));
+        if (sz == 1) {
+          sz = (bd.getUint32(8, Endian.big) << 32) | bd.getUint32(12, Endian.big);
+        }
+        if (pos == 0 &&
+            tag != 'ftyp' &&
+            tag != 'moov' &&
+            tag != 'mdat' &&
+            tag != 'free' &&
+            tag != 'wide' &&
+            tag != 'skip') {
+          break;
+        }
+        if (sz < 8) break;
+
+        if (tag == 'moov') {
+          final readLen = sz < 131072 ? sz : 131072;
+          final mr = await _extDio.get(
+            url,
+            options: Options(
+              headers: {...hdrs, 'Range': 'bytes=$pos-${pos + readLen - 1}'},
+              responseType: ResponseType.bytes,
+              receiveTimeout: const Duration(seconds: 5),
+              validateStatus: (s) => s != null && s < 500,
+            ),
+          );
+          if (mr.statusCode != 206 || mr.data is! List<int>) break;
+          final moov = Uint8List.fromList(mr.data as List<int>);
+          for (var p = 0; p + 8 <= moov.length; p++) {
+            if (moov[p] == 0x74 &&
+                moov[p + 1] == 0x6B &&
+                moov[p + 2] == 0x68 &&
+                moov[p + 3] == 0x64) {
+              final ver = moov[p + 4];
+              if (ver != 0 && ver != 1) continue;
+              final off = ver == 0 ? 80 : 92;
+              if (p + off + 8 > moov.length) continue;
+              final dim = ByteData.sublistView(moov, p + off, p + off + 8);
+              final w = dim.getUint32(0, Endian.big) >> 16;
+              final h = dim.getUint32(4, Endian.big) >> 16;
+              if (w >= 160 && h >= 120 && w <= 8192 && h <= 4320) {
+                if (w >= 3800 || h >= 2100) return '2160p';
+                if (w >= 1900 || h >= 1000) return '1080p';
+                if (w >= 1200 || h >= 700) return '720p';
+                if (w >= 840 || h >= 460) return '480p';
+                if (w >= 600 || h >= 340) return '360p';
+                return '${h}p';
+              }
+            }
+          }
+          break;
+        }
+        pos += sz;
+      }
+    } catch (_) {}
+    return null;
+  }
+
   Future<List<VideoSource>> _resolveGoogleDriveInDart(
     HostLink link,
     String currentUrl,
@@ -1550,11 +1637,21 @@ class ResolveUrlService {
         final finalUrl = probeResp.realUri.toString().startsWith('http')
             ? probeResp.realUri.toString()
             : baseDl;
+        final initialBytes = probeResp.data is List<int>
+            ? Uint8List.fromList(probeResp.data as List<int>)
+            : null;
+        final detectedQuality = await _probeMp4Resolution(
+          finalUrl,
+          hdrs,
+          initialBytes: initialBytes,
+        );
+        final quality = detectedQuality ??
+            (link.quality.isNotEmpty ? link.quality : 'HD');
         return [
           VideoSource(
             url: finalUrl,
             lang: link.lang,
-            quality: link.quality.isNotEmpty ? link.quality : 'HD',
+            quality: quality,
             host: 'Google Drive',
             headers: hdrs,
           ),
@@ -1573,7 +1670,7 @@ class ResolveUrlService {
           final p2 = await _extDio.get(
             confirmDl,
             options: Options(
-              headers: {...hdrs, 'Range': 'bytes=0-1'},
+              headers: {...hdrs, 'Range': 'bytes=0-2047'},
               responseType: ResponseType.bytes,
               validateStatus: (s) => s != null && s < 500,
             ),
@@ -1582,13 +1679,24 @@ class ResolveUrlService {
           if (p2.statusCode == 206 ||
               ct2.startsWith('video/') ||
               ct2.contains('octet-stream')) {
+            final finalUrl = p2.realUri.toString().startsWith('http')
+                ? p2.realUri.toString()
+                : confirmDl;
+            final initialBytes = p2.data is List<int>
+                ? Uint8List.fromList(p2.data as List<int>)
+                : null;
+            final detectedQuality = await _probeMp4Resolution(
+              finalUrl,
+              hdrs,
+              initialBytes: initialBytes,
+            );
+            final quality = detectedQuality ??
+                (link.quality.isNotEmpty ? link.quality : 'HD');
             return [
               VideoSource(
-                url: p2.realUri.toString().startsWith('http')
-                    ? p2.realUri.toString()
-                    : confirmDl,
+                url: finalUrl,
                 lang: link.lang,
-                quality: link.quality.isNotEmpty ? link.quality : 'HD',
+                quality: quality,
                 host: 'Google Drive',
                 headers: hdrs,
               ),
@@ -1727,6 +1835,13 @@ class ResolveUrlService {
         return _resolveViderInDart(link, currentUrl);
       }
       final lowerCur = currentUrl.toLowerCase();
+      if (lowerCur.contains('ok.ru') ||
+          lowerCur.contains('odnoklassniki') ||
+          lowerCur.contains('mp4upload.') ||
+          lowerCur.contains('yourupload.') ||
+          lowerCur.contains('nanasubs.')) {
+        return const [];
+      }
       if (lowerCur.contains('mega.nz') || lowerCur.contains('mega.co.nz')) {
         return _resolveMegaInDart(link, currentUrl);
       }
@@ -2169,75 +2284,6 @@ class ResolveUrlService {
         }
       }
 
-      // 0e. OK.ru (data-options -> flashvars.metadata)
-      if (currentUrl.contains('ok.ru') || currentUrl.contains('odnoklassniki')) {
-        final optMatch =
-            RegExp(r'''data-options=["']([^"']+)["']''').firstMatch(html);
-        if (optMatch != null) {
-          try {
-            final opt = jsonDecode(_unescapeHtml(optMatch.group(1)!));
-            if (opt is Map) {
-              final rawMeta = opt['flashvars']?['metadata'];
-              final meta = rawMeta is String
-                  ? jsonDecode(rawMeta)
-                  : (rawMeta is Map ? rawMeta : null);
-              if (meta is Map) {
-                final hlsUrl = (meta['ondemandHls'] ??
-                        meta['hlsMasterPlaylistUrl'] ??
-                        '')
-                    .toString()
-                    .trim();
-                if (hlsUrl.startsWith('http')) {
-                  return [
-                    VideoSource(
-                      url: hlsUrl,
-                      lang: link.lang,
-                      quality: 'HD',
-                      host: 'OK.ru',
-                      headers: {...hdrs, 'Referer': currentUrl},
-                    ),
-                  ];
-                }
-                final vids = (meta['videos'] as List?) ?? const [];
-                final out = <VideoSource>[];
-                for (final v in vids.whereType<Map>().toList().reversed) {
-                  final vu = (v['url'] ?? '').toString().trim();
-                  final qName = (v['name'] ?? '').toString().toUpperCase();
-                  if (vu.startsWith('http')) {
-                    out.add(VideoSource(
-                      url: vu,
-                      lang: link.lang,
-                      quality: qName.isEmpty ? 'HD' : qName,
-                      host: qName.isEmpty ? 'OK.ru' : 'OK.ru ($qName)',
-                      headers: {...hdrs, 'Referer': currentUrl},
-                    ));
-                  }
-                }
-                if (out.isNotEmpty) return out;
-              }
-            }
-          } catch (_) {}
-        }
-      }
-
-      // 0f. MP4Upload (player.src({ type: "video/mp4", src: "..." }))
-      if (currentUrl.contains('mp4upload.')) {
-        final mpMatch = RegExp(
-          r'''player\.src\s*\(\s*\{[^}]*?src\s*:\s*["'](https?://[^"']+)["']''',
-          dotAll: true,
-        ).firstMatch(html);
-        if (mpMatch != null) {
-          return [
-            VideoSource(
-              url: mpMatch.group(1)!,
-              lang: link.lang,
-              quality: link.quality.isNotEmpty ? link.quality : 'HD',
-              host: 'MP4Upload',
-              headers: {...hdrs, 'Referer': 'https://www.mp4upload.com/'},
-            ),
-          ];
-        }
-      }
 
       // 0g. Byse Frontend (mfw09.org, bysekoze.com, byse*, filemoon Byse)
       if (allowByse &&

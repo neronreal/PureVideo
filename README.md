@@ -1,44 +1,46 @@
-# PureVideo
+# PureVideo - Continued
 
 ## Opis
 
-**PureVideo** to wieloplatformowa aplikacja mobilna do streamingu filmów i seriali, zbudowana w oparciu o Flutter. Agreguje treści z różnych serwisów internetowych, umożliwiając wygodne przeglądanie, oglądanie oraz śledzenie postępów oglądania.
+**PureVideo - Continued** to aplikacja do streamingu filmów, seriali i animacji na urządzenia mobilne oraz Android TV, zbudowana w oparciu o Flutter. Projekt bazuje na oryginalnym PureVideo oraz późniejszym forku, rozwijając aplikację dalej wraz z aktualizacjami źródeł, poprawkami odtwarzacza i wsparciem bieżących serwisów.
+
+## Twórcy
+
+- **majusss** – pierwotny twórca projektu PureVideo (architektura bazowa, odtwarzacz, obsługa kont i historii oglądania)
+- **xxXigmatXxx** – twórca forka bazowego (przebudowa UI pod telefon i Android TV, natywne resolvery w Darcie, Źródła dodatkowe, mechanizm OTA)
+- **Ner0nWinTb (`@neronreal`)** – twórca **PureVideo - Continued** (utrzymanie projektu, poprawki odtwarzania Byse/CDA/Vidneo, integracja Bajeczki24 i dalszy rozwój)
 
 ## Najważniejsze funkcje
 
-- Integracja z wieloma źródłami filmów i seriali (filman.cc, obejrzyj.to)
-- Obsługa kont użytkowników z bezpieczną autoryzacją
-- Zaawansowany odtwarzacz wideo z zapamiętywaniem postępu oglądania
-- System śledzenia obejrzanych materiałów (filmy i odcinki)
-- Optymalizacja obrazów z szybkim cache'owaniem
-- Integracja z Firebase Analytics i Crashlytics
-- Nowoczesny interfejs oparty o Material Design 3
-- Tryb ciemny i jasny z automatyczną detekcją systemu
-- Wyszukiwanie filmów i seriali
-- Aktualizacje na żywo bez instalowania nowych wersji (Shorebird)
+- Agregacja treści z wielu źródeł (Obejrzyj, Ekino, Docchi, Bajeczki24 oraz Źródła dodatkowe)
+- Dedykowany interfejs dla telefonów oraz Android TV (nawigacja pilotem D-pad)
+- Wbudowany odtwarzacz wideo oparty o MediaKit z obsługą napisów, wielu ścieżek audio, PiP oraz Cast
+- Historia oglądania i automatyczne wznawianie od ostatniego momentu
+- Wyszukiwanie filmów i seriali w jednym miejscu
+- Lokalny cache okładek i szybkie uruchamianie
+- Powiadomienia o nowych wersjach z GitHub Releases (OTA)
 
 ## Architektura
 
 ### Technologie główne
 
-- **Flutter** – framework aplikacji mobilnej (Android/iOS/Web)
-- **BLoC Pattern** – zaawansowane zarządzanie stanem aplikacji
-- **GetIt** – dependency injection container
+- **Flutter** – framework aplikacji (Android / Android TV)
+- **BLoC Pattern** – zarządzanie stanem aplikacji
+- **GetIt** – kontener dependency injection
 - **Go Router** – nawigacja między ekranami
-- **Shorebird** – aktualizacje na żywo bez przeinstalowywania aplikacji
 
 ### Bazy danych i storage
 
-- **Hive** – szybka, lokalna baza danych NoSQL do przechowywania obejrzanych materiałów
-- **Flutter Secure Storage** – bezpieczne przechowywanie danych uwierzytelniania
+- **Hive** – lokalna baza NoSQL do historii oglądania i ustawień
+- **Flutter Secure Storage** – bezpieczne przechowywanie danych logowania i tokenów
 
 ### Multimedia i sieć
 
-- **MediaKit** – profesjonalny, wydajny odtwarzacz wideo z obsługą wielu formatów i protokołów streamingowych
-- **Dio** – zaawansowany klient HTTP z interceptorami
-- **FastCachedNetworkImage** – optymalizowane ładowanie i cachowanie obrazów
+- **MediaKit** – natywny odtwarzacz wideo obsługujący HLS, DASH i bezpośrednie strumienie MP4
+- **Dio** – klient HTTP z obsługą interceptorów i ciasteczek
+- **Flutter InAppWebView** – obsługa wyzwań anty-bot i zapasowego odtwarzacza webowego
 
 ### Monitoring i analityka
 
-- **Firebase Analytics** – analityka użytkowania
+- **Firebase Analytics** – podstawowa analityka użytkowania
 - **Firebase Crashlytics** – automatyczne raportowanie błędów

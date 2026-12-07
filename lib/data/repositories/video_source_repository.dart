@@ -49,6 +49,12 @@ class VideoSource {
     );
   }
 
+  String? get knownQuality {
+    final q = quality.trim();
+    if (q.isEmpty || q.toUpperCase() == 'HD') return null;
+    return q;
+  }
+
   String formatPickerTitle(int idx) {
     final cleanHost = host
         .replaceAll('(Web)', '')

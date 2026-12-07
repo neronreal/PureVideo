@@ -217,9 +217,7 @@ class _PlayerViewState extends State<PlayerView> {
                       final lang = source.lang.trim().isEmpty
                           ? 'PL'
                           : source.lang.trim();
-                      final qual = source.quality.trim().isEmpty
-                          ? 'HD'
-                          : source.quality.trim();
+                      final qual = source.knownQuality;
 
                       return Material(
                         color: isSelected
@@ -307,11 +305,12 @@ class _PlayerViewState extends State<PlayerView> {
                                             Colors.white12,
                                             Colors.white,
                                           ),
-                                          _buildBadge(
-                                            qual,
-                                            const Color(0xFF263238),
-                                            const Color(0xFF81C784),
-                                          ),
+                                          if (qual != null)
+                                            _buildBadge(
+                                              qual,
+                                              const Color(0xFF263238),
+                                              const Color(0xFF81C784),
+                                            ),
                                           _buildBadge(
                                             isWeb
                                                 ? 'Odtwarzacz Web'
@@ -722,7 +721,7 @@ class _PlayerViewState extends State<PlayerView> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'Źródło: ${state.selectedSource?.host ?? "Wideo"} • ${state.selectedSource?.quality ?? "HD"}',
+                        'Źródło: ${state.selectedSource?.host ?? "Wideo"}${state.selectedSource?.knownQuality != null ? " • ${state.selectedSource!.knownQuality}" : ""}',
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           color: Colors.white70,

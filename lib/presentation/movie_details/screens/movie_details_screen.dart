@@ -430,8 +430,7 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
                       final s = sources[idx];
                       final isWeb = s.host.contains('(Web)');
                       final lang = s.lang.trim().isEmpty ? 'PL' : s.lang.trim();
-                      final qual =
-                          s.quality.trim().isEmpty ? 'HD' : s.quality.trim();
+                      final qual = s.knownQuality;
 
                       return Material(
                         color: const Color(0xFF1F1F1F),
@@ -502,11 +501,12 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
                                             Colors.white12,
                                             Colors.white,
                                           ),
-                                          _buildSourceBadge(
-                                            qual,
-                                            const Color(0xFF263238),
-                                            const Color(0xFF81C784),
-                                          ),
+                                          if (qual != null)
+                                            _buildSourceBadge(
+                                              qual,
+                                              const Color(0xFF263238),
+                                              const Color(0xFF81C784),
+                                            ),
                                           _buildSourceBadge(
                                             isWeb
                                                 ? 'Odtwarzacz Web'
@@ -708,9 +708,7 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
                             final isWeb = s.host.contains('(Web)');
                             final lang =
                                 s.lang.trim().isEmpty ? 'PL' : s.lang.trim();
-                            final qual = s.quality.trim().isEmpty
-                                ? 'HD'
-                                : s.quality.trim();
+                            final qual = s.knownQuality;
 
                             return Material(
                               color: const Color(0xFF1F1F1F),
@@ -791,11 +789,12 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
                                                   Colors.white12,
                                                   Colors.white,
                                                 ),
-                                                _buildSourceBadge(
-                                                  qual,
-                                                  const Color(0xFF263238),
-                                                  const Color(0xFF81C784),
-                                                ),
+                                                if (qual != null)
+                                                  _buildSourceBadge(
+                                                    qual,
+                                                    const Color(0xFF263238),
+                                                    const Color(0xFF81C784),
+                                                  ),
                                                 _buildSourceBadge(
                                                   isWeb
                                                       ? 'Web'

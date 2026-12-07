@@ -198,7 +198,7 @@ class ResolveUrlService {
     });
 
     try {
-      const workerCount = 2;
+      final workerCount = Platform.numberOfProcessors.clamp(2, 6);
       for (int w = 0; w < workerCount; w++) {
         if (completer.isCompleted) break;
         final iso = await Isolate.spawn(
@@ -214,7 +214,7 @@ class ResolveUrlService {
         isolates.add(iso);
       }
       return await completer.future.timeout(
-        const Duration(seconds: 14),
+        const Duration(seconds: 22),
         onTimeout: () => '0',
       );
     } catch (_) {
@@ -249,7 +249,7 @@ class ResolveUrlService {
     final digits = Uint8List(12);
     final limit = 1 << (32 - difficulty);
 
-    for (int s = start; s < 800000; s += step) {
+    for (int s = start; s < 4000000; s += step) {
       int dLen = 0;
       if (s == 0) {
         digits[0] = 48;
@@ -621,13 +621,14 @@ class ResolveUrlService {
           RegExp(r'/(?:e|d)/([a-zA-Z0-9_-]+)').firstMatch(currentUrl);
       if (codeMatch == null) return const [];
       final code = codeMatch.group(1)!;
+      final isMfw09 = currentUrl.toLowerCase().contains('mfw09.');
       final apiHeaders = <String, String>{
         ...baseHeaders,
         'Referer': currentUrl,
         'Content-Type': 'application/json',
-        'X-Embed-Origin': 'play.ekino.link',
-        'X-Embed-Referer': 'https://play.ekino.link/',
-        'X-Embed-Parent': 'https://play.ekino.link/',
+        if (isMfw09) 'X-Embed-Origin': 'play.ekino.link',
+        if (isMfw09) 'X-Embed-Referer': 'https://play.ekino.link/',
+        if (isMfw09) 'X-Embed-Parent': 'https://play.ekino.link/',
       };
 
       String? captchaToken;
@@ -715,145 +716,169 @@ class ResolveUrlService {
         'Referer': '$origin/',
         'Origin': origin,
       };
+      final seenMasterUrls = <String>{};
+      final seenDirectUrls = <String>{};
+
       for (final s in sources) {
-        if (s is Map) {
-          final sUrl = (s['url'] ?? '').toString().trim();
-          if (sUrl.startsWith('http')) {
-            var label = (s['label'] ?? link.quality).toString().trim();
-            var directStreamUrl = sUrl;
-            String? externalAudioUrl;
-            if (sUrl.contains('master.m3u8')) {
-              try {
-                final m3u8Resp = await _extDio.get<String>(
-                  sUrl,
-                  options: Options(
-                    headers: byseStreamHeaders,
-                    receiveTimeout: const Duration(seconds: 4),
-                  ),
-                );
-                final m3u8Body = m3u8Resp.data ?? '';
-                if (m3u8Body.contains('#EXT-X-STREAM-INF:')) {
-                  final masterUri = Uri.tryParse(sUrl);
-                  final hasSeparateAudio =
-                      m3u8Body.contains('#EXT-X-MEDIA:TYPE=AUDIO');
-                  final lines = m3u8Body
-                      .split('\n')
-                      .map((l) => l.trim())
-                      .where((l) => l.isNotEmpty)
-                      .toList();
+        if (s is! Map) continue;
+        final sUrl = (s['url'] ?? '').toString().trim();
+        if (!sUrl.startsWith('http')) continue;
 
-                  String? plAudioId;
-                  String? plAudioUri;
-                  String? defaultAudioId;
-                  String? defaultAudioUri;
-                  for (final l in lines) {
-                    if (!l.startsWith('#EXT-X-MEDIA:TYPE=AUDIO')) continue;
-                    final lowerL = l.toLowerCase();
-                    final isPl = lowerL.contains('language="pl"') ||
-                        lowerL.contains('language="pol"') ||
-                        lowerL.contains('name="pol"') ||
-                        lowerL.contains('name="polski"');
-                    final isDef = lowerL.contains('default=yes');
-                    final uriMatch = RegExp(r'URI="([^"]+)"').firstMatch(l);
-                    if (uriMatch == null) continue;
-                    final rawAUri = uriMatch.group(1)!.trim();
-                    final resolvedAUri = masterUri != null
-                        ? masterUri.resolve(rawAUri).toString()
-                        : (rawAUri.startsWith('http')
-                            ? rawAUri
-                            : Uri.parse(sUrl).resolve(rawAUri).toString());
-                    final am = RegExp(r'index-(a\d+)\.m3u8').firstMatch(rawAUri);
-                    if (isPl && plAudioUri == null) {
-                      plAudioUri = resolvedAUri;
-                      plAudioId = am?.group(1);
-                    } else if (isDef && defaultAudioUri == null) {
-                      defaultAudioUri = resolvedAUri;
-                      defaultAudioId = am?.group(1);
-                    } else if (defaultAudioUri == null) {
-                      defaultAudioUri = resolvedAUri;
-                      defaultAudioId = am?.group(1);
-                    }
-                  }
-                  final chosenAudioId = plAudioId ?? defaultAudioId;
-                  final chosenAudioUri = plAudioUri ?? defaultAudioUri;
+        final rawLabel = (s['label'] ?? link.quality).toString().trim();
+        if (sUrl.contains('master.m3u8')) {
+          if (!seenMasterUrls.add(sUrl)) continue;
+          try {
+            final m3u8Resp = await _extDio.get<String>(
+              sUrl,
+              options: Options(
+                headers: byseStreamHeaders,
+                receiveTimeout: const Duration(seconds: 7),
+              ),
+            );
+            final m3u8Body = m3u8Resp.data ?? '';
+            if (m3u8Body.contains('#EXT-X-STREAM-INF:')) {
+              final masterUri = Uri.tryParse(sUrl);
+              final hasSeparateAudio =
+                  m3u8Body.contains('#EXT-X-MEDIA:TYPE=AUDIO');
+              final lines = m3u8Body
+                  .split('\n')
+                  .map((l) => l.trim())
+                  .where((l) => l.isNotEmpty)
+                  .toList();
 
-                  int bestScore = -1;
-                  int bestWidth = 0;
-                  int bestHeight = 0;
-                  String? bestUrl;
-                  String? bestInf;
-                  for (int i = 0; i < lines.length - 1; i++) {
-                    if (lines[i].startsWith('#EXT-X-STREAM-INF:') &&
-                        !lines[i + 1].startsWith('#')) {
-                      final inf = lines[i];
-                      final resMatch =
-                          RegExp(r'RESOLUTION=(\d+)x(\d+)').firstMatch(inf);
-                      final h = resMatch != null
-                          ? (int.tryParse(resMatch.group(2)!) ?? 0)
-                          : 0;
-                      final w = resMatch != null
-                          ? (int.tryParse(resMatch.group(1)!) ?? 0)
-                          : 0;
-                      final bwMatch =
-                          RegExp(r'BANDWIDTH=(\d+)').firstMatch(inf);
-                      final bw = bwMatch != null
-                          ? (int.tryParse(bwMatch.group(1)!) ?? 0)
-                          : 0;
-                      final score = (h * 100000000) + (w * 10000) + (bw ~/ 1000);
-                      final candidate = lines[i + 1];
-                      final resolvedUrl = candidate.startsWith('http')
-                          ? candidate
-                          : Uri.parse(sUrl).resolve(candidate).toString();
-                      if (score > bestScore) {
-                        bestScore = score;
-                        bestWidth = w;
-                        bestHeight = h;
-                        bestUrl = resolvedUrl;
-                        bestInf = inf;
-                      }
-                    }
-                  }
-                  if (bestUrl != null) {
-                    directStreamUrl = bestUrl;
-                    final muxedMatch =
-                        RegExp(r'index-v\d+-(a\d+)\.m3u8').firstMatch(bestUrl);
-                    if (muxedMatch != null) {
-                      final muxedAudioId = muxedMatch.group(1);
-                      if (chosenAudioId != null &&
-                          chosenAudioId != muxedAudioId &&
-                          chosenAudioUri != null) {
-                        externalAudioUrl = chosenAudioUri;
-                      }
-                    } else if (hasSeparateAudio &&
-                        (bestInf ?? '').contains('AUDIO=') &&
+              String? plAudioId;
+              String? plAudioUri;
+              String? defaultAudioId;
+              String? defaultAudioUri;
+              for (final l in lines) {
+                if (!l.startsWith('#EXT-X-MEDIA:TYPE=AUDIO')) continue;
+                final lowerL = l.toLowerCase();
+                final isPl = lowerL.contains('language="pl"') ||
+                    lowerL.contains('language="pol"') ||
+                    lowerL.contains('name="pol"') ||
+                    lowerL.contains('name="polski"');
+                final isDef = lowerL.contains('default=yes');
+                final uriMatch = RegExp(r'URI="([^"]+)"').firstMatch(l);
+                if (uriMatch == null) continue;
+                final rawAUri = uriMatch.group(1)!.trim();
+                final resolvedAUri = masterUri != null
+                    ? masterUri.resolve(rawAUri).toString()
+                    : (rawAUri.startsWith('http')
+                        ? rawAUri
+                        : Uri.parse(sUrl).resolve(rawAUri).toString());
+                final am = RegExp(r'index-(a\d+)\.m3u8').firstMatch(rawAUri);
+                if (isPl && plAudioUri == null) {
+                  plAudioUri = resolvedAUri;
+                  plAudioId = am?.group(1);
+                } else if (isDef && defaultAudioUri == null) {
+                  defaultAudioUri = resolvedAUri;
+                  defaultAudioId = am?.group(1);
+                } else if (defaultAudioUri == null) {
+                  defaultAudioUri = resolvedAUri;
+                  defaultAudioId = am?.group(1);
+                }
+              }
+              final chosenAudioId = plAudioId ?? defaultAudioId;
+              final chosenAudioUri = plAudioUri ?? defaultAudioUri;
+
+              final variants =
+                  <({int score, int w, int h, String url, String inf})>[];
+              for (int i = 0; i < lines.length - 1; i++) {
+                if (lines[i].startsWith('#EXT-X-STREAM-INF:') &&
+                    !lines[i + 1].startsWith('#')) {
+                  final inf = lines[i];
+                  final resMatch =
+                      RegExp(r'RESOLUTION=(\d+)x(\d+)').firstMatch(inf);
+                  final h = resMatch != null
+                      ? (int.tryParse(resMatch.group(2)!) ?? 0)
+                      : 0;
+                  final w = resMatch != null
+                      ? (int.tryParse(resMatch.group(1)!) ?? 0)
+                      : 0;
+                  final bwMatch = RegExp(r'BANDWIDTH=(\d+)').firstMatch(inf);
+                  final bw = bwMatch != null
+                      ? (int.tryParse(bwMatch.group(1)!) ?? 0)
+                      : 0;
+                  final score = (h * 100000000) + (w * 10000) + (bw ~/ 1000);
+                  final candidate = lines[i + 1];
+                  final resolvedUrl = candidate.startsWith('http')
+                      ? candidate
+                      : (masterUri != null
+                          ? masterUri.resolve(candidate).toString()
+                          : Uri.parse(sUrl).resolve(candidate).toString());
+                  variants.add((
+                    score: score,
+                    w: w,
+                    h: h,
+                    url: resolvedUrl,
+                    inf: inf,
+                  ));
+                }
+              }
+
+              if (variants.isNotEmpty) {
+                variants.sort((a, b) => b.score.compareTo(a.score));
+                final seenMasterQuals = <String>{};
+                for (final v in variants) {
+                  if (!seenDirectUrls.add(v.url)) continue;
+                  String? externalAudioUrl;
+                  final muxedMatch =
+                      RegExp(r'index-v\d+-(a\d+)\.m3u8').firstMatch(v.url);
+                  if (muxedMatch != null) {
+                    final muxedAudioId = muxedMatch.group(1);
+                    if (chosenAudioId != null &&
+                        chosenAudioId != muxedAudioId &&
                         chosenAudioUri != null) {
                       externalAudioUrl = chosenAudioUri;
                     }
+                  } else if (hasSeparateAudio &&
+                      v.inf.contains('AUDIO=') &&
+                      chosenAudioUri != null) {
+                    externalAudioUrl = chosenAudioUri;
                   }
-                  if ((bestWidth > 0 || bestHeight > 0) &&
-                      !RegExp(r'\d{3,4}p', caseSensitive: false)
-                          .hasMatch(label)) {
-                    label = (bestWidth >= 3800 || bestHeight >= 2100)
-                        ? '2160p'
-                        : (bestWidth >= 1900 || bestHeight >= 1000)
-                            ? '1080p'
-                            : (bestWidth >= 1200 || bestHeight >= 700)
-                                ? '720p'
-                                : '${bestHeight}p';
+
+                  String qual;
+                  if (v.w >= 3800 || v.h >= 2100) {
+                    qual = '2160p';
+                  } else if (v.w >= 1900 || v.h >= 1000) {
+                    qual = '1080p';
+                  } else if (v.w >= 1200 || v.h >= 700) {
+                    qual = '720p';
+                  } else if (v.h >= 460) {
+                    qual = '480p';
+                  } else if (v.h >= 340) {
+                    qual = '360p';
+                  } else if (v.h > 0) {
+                    qual = '${v.h}p';
+                  } else {
+                    qual = rawLabel.isEmpty ? 'HD' : rawLabel;
                   }
+                  if (!seenMasterQuals.add(qual)) continue;
+
+                  out.add(VideoSource(
+                    url: v.url,
+                    audioUrl: externalAudioUrl,
+                    lang: link.lang,
+                    quality: qual,
+                    host: 'Byse ($qual)',
+                    headers: byseStreamHeaders,
+                  ));
                 }
-              } catch (_) {}
+                continue;
+              }
             }
-            out.add(VideoSource(
-              url: directStreamUrl,
-              audioUrl: externalAudioUrl,
-              lang: link.lang,
-              quality: label.isEmpty ? 'HD' : label,
-              host: label.isEmpty ? 'Byse' : 'Byse ($label)',
-              headers: byseStreamHeaders,
-            ));
-          }
+          } catch (_) {}
         }
+
+        if (!seenDirectUrls.add(sUrl)) continue;
+        final qual = rawLabel.isEmpty ? 'HD' : rawLabel;
+        out.add(VideoSource(
+          url: sUrl,
+          lang: link.lang,
+          quality: qual,
+          host: 'Byse ($qual)',
+          headers: byseStreamHeaders,
+        ));
       }
       return out;
     } catch (e) {
@@ -1446,24 +1471,24 @@ class ResolveUrlService {
           currentUrl.toLowerCase().contains('vider.pl')) {
         return _resolveViderInDart(link, currentUrl);
       }
-      if (allowByse &&
-          (currentUrl.contains('mfw09.') || currentUrl.contains('byse'))) {
+      final lowerCur = currentUrl.toLowerCase();
+      if (lowerCur.contains('mfw09.') || lowerCur.contains('byse')) {
+        if (!allowByse) return const [];
         final fastUri = Uri.tryParse(currentUrl);
         if (fastUri != null && fastUri.host.isNotEmpty) {
           final fastOrigin = '${fastUri.scheme}://${fastUri.host}';
-          final fastByse = await _resolveByseInDart(
+          return _resolveByseInDart(
             link,
             currentUrl,
             fastOrigin,
             {
-              'User-Agent':
-                  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-              'Referer': fastOrigin,
+              'User-Agent': WebViewService.cleanUserAgent,
+              'Referer': '$fastOrigin/',
               'Origin': fastOrigin,
             },
           );
-          if (fastByse.isNotEmpty) return fastByse;
         }
+        return const [];
       }
       var html = '';
       for (int hop = 0; hop < 4; hop++) {
@@ -2218,12 +2243,16 @@ class ResolveUrlService {
     final unwrappedList = unwrappedResults.whereType<HostLink>().toList();
     if (unwrappedList.isEmpty) return [];
 
-    // Limit Byse PoW to at most 1 link per movie so we never spawn multiple PoW workers
+    // Limit initial parallel Byse PoW to at most 1 link; fallback to others sequentially if the first failed
     int byseCount = 0;
+    final deferredByse = <HostLink>[];
     final dartFutures = unwrappedList.map((u) {
       final lower = u.url.toLowerCase();
       final isByse = lower.contains('mfw09.') || lower.contains('byse');
       final allowByse = !isByse || (++byseCount <= 1);
+      if (isByse && !allowByse) {
+        deferredByse.add(u);
+      }
       return _resolveDirectInDart(u, u.url, allowByse: allowByse);
     }).toList();
 
@@ -2241,6 +2270,23 @@ class ResolveUrlService {
         );
       } else {
         remainingUrls.add(unwrappedList[i]);
+      }
+    }
+
+    if (!nativeSources.any((v) => v.host.toLowerCase().contains('byse')) &&
+        deferredByse.isNotEmpty) {
+      for (final u in deferredByse) {
+        final resolved = await _resolveDirectInDart(u, u.url, allowByse: true);
+        if (resolved.isNotEmpty) {
+          final srcName = u.sourceName;
+          nativeSources.addAll(
+            srcName == null
+                ? resolved
+                : resolved.map((v) => v.copyWith(sourceName: srcName)),
+          );
+          remainingUrls.remove(u);
+          break;
+        }
       }
     }
 

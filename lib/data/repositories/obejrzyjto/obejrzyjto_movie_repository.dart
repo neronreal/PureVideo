@@ -92,6 +92,7 @@ class ObejrzyjtoMovieRepository implements MovieRepository {
     await _prepareDio();
 
     final response = await _dio!.get('/api/v1/titles/$movieId/seasons',
+        queryParameters: {'perPage': 999},
         options: Options(headers: {
           'Referer': 'https://www.obejrzyj.to/',
         }));
@@ -101,13 +102,26 @@ class ObejrzyjtoMovieRepository implements MovieRepository {
     }
 
     final List data = response.data['pagination']['data'];
-    final seasonCount = data.length;
+    final seasonNumbers = <int>[];
+    for (final s in data) {
+      if (s is Map) {
+        final sNum = int.tryParse((s['number'] ?? '').toString());
+        if (sNum != null && sNum >= 0 && !seasonNumbers.contains(sNum)) {
+          seasonNumbers.add(sNum);
+        }
+      }
+    }
+    if (seasonNumbers.isEmpty && data.isNotEmpty) {
+      for (var idx = 1; idx <= data.length; idx++) {
+        seasonNumbers.add(idx);
+      }
+    }
+    seasonNumbers.sort();
 
-    final seasonFutures = List.generate(seasonCount, (idx) async {
-      final i = idx + 1;
+    final seasonFutures = seasonNumbers.map((sNum) async {
       try {
         final seasonResponse =
-            await _dio!.get('/api/v1/titles/$movieId/seasons/$i/episodes',
+            await _dio!.get('/api/v1/titles/$movieId/seasons/$sNum/episodes',
                 queryParameters: {
                   'perPage': 999,
                   'excludeDescription': true,
@@ -127,32 +141,37 @@ class ObejrzyjtoMovieRepository implements MovieRepository {
 
         for (var j = 1; j <= episodesData.length; j++) {
           final episodeData = episodesData[j - 1];
-          final name = episodeData['name'] as String?;
+          if (episodeData is! Map) continue;
 
-          if (name == null || name.isEmpty) {
-            continue;
-          }
-
-          final epNum = (episodeData['episode_number'] as int?) ?? j;
+          final epNum =
+              int.tryParse((episodeData['episode_number'] ?? '').toString()) ??
+                  j;
+          final rawName = (episodeData['name'] as String?)?.trim();
+          final name = (rawName != null && rawName.isNotEmpty)
+              ? rawName
+              : 'Odcinek $epNum';
 
           episodes.add(EpisodeModel(
             title: name,
             number: epNum,
             url:
-                '/titles/$movieId/${generateSlug(movie.title)}/season/$i/episode/$epNum',
+                '/titles/$movieId/${generateSlug(movie.title)}/season/$sNum/episode/$epNum',
             videoUrls: [],
           ));
         }
 
         if (episodes.isEmpty) return null;
-        return SeasonModel(number: i, episodes: episodes);
+        episodes.sort((a, b) => a.number.compareTo(b.number));
+        return SeasonModel(number: sNum, episodes: episodes);
       } catch (_) {
         return null;
       }
-    });
+    }).toList();
 
-    final seasons =
-        (await Future.wait(seasonFutures)).whereType<SeasonModel>().toList();
+    final seasons = (await Future.wait(seasonFutures))
+        .whereType<SeasonModel>()
+        .toList()
+      ..sort((a, b) => a.number.compareTo(b.number));
 
     return movie.copyWith(
       seasons: seasons,
@@ -196,7 +215,7 @@ class ObejrzyjtoMovieRepository implements MovieRepository {
     final movieModel = _buildMovieDetails(url, details, videoUrls);
 
     if (movieModel.isSeries) {
-      final movieId = details['id'] as int?;
+      final movieId = int.tryParse((details['id'] ?? '').toString());
       if (movieId == null) {
         throw Exception('Brak ID serialu w danych serwera.');
       }

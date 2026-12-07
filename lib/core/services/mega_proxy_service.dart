@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -8,7 +10,7 @@ import 'package:flutter/foundation.dart';
 import 'package:pointycastle/export.dart';
 import 'package:purevideo/core/services/webview_service.dart';
 
-class _MegaStreamEntry {
+class _MegaIsolateEntry {
   final String fileId;
   String cdnUrl;
   final int fileSize;
@@ -17,7 +19,7 @@ class _MegaStreamEntry {
   final String mimeType;
   final String fileName;
 
-  _MegaStreamEntry({
+  _MegaIsolateEntry({
     required this.fileId,
     required this.cdnUrl,
     required this.fileSize,
@@ -28,14 +30,246 @@ class _MegaStreamEntry {
   });
 }
 
-class MegaProxyService {
-  HttpServer? _server;
-  int _counter = 0;
-  final Map<String, _MegaStreamEntry> _entries = <String, _MegaStreamEntry>{};
-  final HttpClient _httpClient = HttpClient()
+Future<void> _megaProxyIsolateMain(SendPort readyPort) async {
+  final cmdPort = ReceivePort();
+  final entries = <String, _MegaIsolateEntry>{};
+  final httpClient = HttpClient()
     ..badCertificateCallback = ((_, __, ___) => true)
     ..autoUncompress = false
-    ..connectionTimeout = const Duration(seconds: 20);
+    ..connectionTimeout = const Duration(seconds: 15)
+    ..idleTimeout = const Duration(seconds: 5);
+
+  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0, shared: true);
+
+  cmdPort.listen((dynamic msg) {
+    if (msg is Map) {
+      final type = msg['type'];
+      if (type == 'register') {
+        final id = msg['id'] as String;
+        if (entries.length >= 60) {
+          entries.remove(entries.keys.first);
+        }
+        entries[id] = _MegaIsolateEntry(
+          fileId: msg['fileId'] as String,
+          cdnUrl: msg['cdnUrl'] as String,
+          fileSize: msg['fileSize'] as int,
+          aesKey: msg['aesKey'] as Uint8List,
+          nonce8: msg['nonce8'] as Uint8List,
+          mimeType: msg['mimeType'] as String,
+          fileName: msg['fileName'] as String,
+        );
+        final reply = msg['reply'];
+        if (reply is SendPort) {
+          reply.send(true);
+        }
+      }
+    }
+  });
+
+  Future<String?> refreshCdnUrl(String fileId) async {
+    try {
+      final req = await httpClient.postUrl(Uri.parse('https://g.api.mega.co.nz/cs?id=1'));
+      req.headers.set('User-Agent', WebViewService.cleanUserAgent);
+      req.headers.set('Content-Type', 'application/json');
+      req.write(jsonEncode([
+        {'a': 'g', 'g': 1, 'p': fileId}
+      ]));
+      final resp = await req.close();
+      final bodyStr = await utf8.decoder.bind(resp).join();
+      final decoded = jsonDecode(bodyStr);
+      if (decoded is List && decoded.isNotEmpty && decoded.first is Map) {
+        final u = (decoded.first['g'] ?? '').toString().trim();
+        if (u.startsWith('http')) return u;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<({HttpClientRequest req, HttpClientResponse res})> openCdnRange(
+      _MegaIsolateEntry entry, int alignedStart, int end) async {
+    Future<({HttpClientRequest req, HttpClientResponse res})> requestUrl(String url) async {
+      final req = await httpClient.getUrl(Uri.parse(url));
+      req.headers.set('User-Agent', WebViewService.cleanUserAgent);
+      req.headers.set('Range', 'bytes=$alignedStart-$end');
+      final res = await req.close();
+      return (req: req, res: res);
+    }
+
+    var pair = await requestUrl(entry.cdnUrl);
+    if (pair.res.statusCode == 403 || pair.res.statusCode == 410) {
+      await pair.res.drain<void>().catchError((_) {});
+      final newUrl = await refreshCdnUrl(entry.fileId);
+      if (newUrl != null) {
+        entry.cdnUrl = newUrl;
+        pair = await requestUrl(newUrl);
+      }
+    }
+    return pair;
+  }
+
+  server.listen((HttpRequest request) async {
+    final segments = request.uri.pathSegments;
+    if (segments.length < 2 || segments[0] != 'mega') {
+      request.response.statusCode = HttpStatus.notFound;
+      await request.response.close().catchError((_) {});
+      return;
+    }
+    final entry = entries[segments[1]];
+    if (entry == null) {
+      request.response.statusCode = HttpStatus.notFound;
+      await request.response.close().catchError((_) {});
+      return;
+    }
+
+    if (request.method == 'HEAD') {
+      request.response.statusCode = HttpStatus.ok;
+      request.response.headers.set('Content-Type', entry.mimeType);
+      request.response.headers.set('Accept-Ranges', 'bytes');
+      request.response.headers.set('Content-Length', entry.fileSize.toString());
+      await request.response.close().catchError((_) {});
+      return;
+    }
+
+    final range = MegaProxyService._parseRange(
+      request.headers.value(HttpHeaders.rangeHeader),
+      entry.fileSize,
+    );
+    final start = range.start;
+    final end = range.end;
+    final contentLength = end - start + 1;
+
+    final blockIndex = start ~/ 16;
+    final alignedStart = blockIndex * 16;
+    int toSkip = start - alignedStart;
+
+    HttpClientRequest? cdnReq;
+    HttpClientResponse? cdnRes;
+    StreamController<List<int>>? controller;
+
+    try {
+      final pair = await openCdnRange(entry, alignedStart, end);
+      cdnReq = pair.req;
+      cdnRes = pair.res;
+
+      if (cdnRes.statusCode >= 400) {
+        request.response.statusCode = HttpStatus.badGateway;
+        await cdnRes.drain<void>().catchError((_) {});
+        await request.response.close().catchError((_) {});
+        return;
+      }
+
+      request.response.bufferOutput = false;
+      request.response.statusCode =
+          range.isRange ? HttpStatus.partialContent : HttpStatus.ok;
+      request.response.headers.set('Content-Type', entry.mimeType);
+      request.response.headers.set('Accept-Ranges', 'bytes');
+      request.response.headers.set('Content-Length', contentLength.toString());
+      if (range.isRange) {
+        request.response.headers.set(
+          'Content-Range',
+          'bytes $start-$end/${entry.fileSize}',
+        );
+      }
+
+      final aes = AESEngine()..init(true, KeyParameter(entry.aesKey));
+      final ctr = Uint8List(16)..setRange(0, 8, entry.nonce8);
+      var blk = blockIndex;
+      for (int b = 15; b >= 8; b--) {
+        ctr[b] = blk & 0xFF;
+        blk >>= 8;
+      }
+      final ks = Uint8List(16);
+      int ksPos = 16;
+
+      StreamSubscription<List<int>>? sub;
+      controller = StreamController<List<int>>(
+        onListen: () {
+          sub = cdnRes!.listen(
+            (List<int> chunk) {
+              if (chunk.isEmpty || controller!.isClosed) return;
+              final src = chunk is Uint8List ? chunk : Uint8List.fromList(chunk);
+              final len = src.length;
+              final dec = Uint8List(len);
+
+              int idx = 0;
+              while (idx < len) {
+                if (ksPos >= 16) {
+                  aes.processBlock(ctr, 0, ks, 0);
+                  for (int b = 15; b >= 8; b--) {
+                    final v = (ctr[b] + 1) & 0xFF;
+                    ctr[b] = v;
+                    if (v != 0) break;
+                  }
+                  ksPos = 0;
+                }
+                final avail = 16 - ksPos;
+                final rem = len - idx;
+                final take = rem < avail ? rem : avail;
+                for (int j = 0; j < take; j++) {
+                  dec[idx + j] = src[idx + j] ^ ks[ksPos + j];
+                }
+                ksPos += take;
+                idx += take;
+              }
+
+              if (toSkip > 0) {
+                if (toSkip >= len) {
+                  toSkip -= len;
+                  return;
+                }
+                controller!.add(Uint8List.sublistView(dec, toSkip));
+                toSkip = 0;
+              } else {
+                controller!.add(dec);
+              }
+            },
+            onDone: () {
+              if (!controller!.isClosed) {
+                controller!.close();
+              }
+            },
+            onError: (_) {
+              if (!controller!.isClosed) {
+                controller!.close();
+              }
+            },
+            cancelOnError: true,
+          );
+        },
+        onPause: () => sub?.pause(),
+        onResume: () => sub?.resume(),
+        onCancel: () async {
+          await sub?.cancel();
+          sub = null;
+          try {
+            cdnReq?.abort();
+          } catch (_) {}
+        },
+      );
+
+      await request.response.addStream(controller.stream);
+    } catch (_) {
+      try {
+        cdnReq?.abort();
+      } catch (_) {}
+    } finally {
+      if (controller != null && !controller.isClosed) {
+        await controller.close().catchError((_) {});
+      }
+      await request.response.close().catchError((_) {});
+    }
+  }, onError: (Object err) {
+    debugPrint('[MegaProxy] Server error: $err');
+  });
+
+  readyPort.send([server.port, cmdPort.sendPort]);
+}
+
+class MegaProxyService {
+  int? _serverPort;
+  SendPort? _isolateCmdPort;
+  Future<void>? _startFuture;
+  int _counter = 0;
 
   final Dio _apiDio = Dio(BaseOptions(
     connectTimeout: const Duration(seconds: 10),
@@ -46,13 +280,19 @@ class MegaProxyService {
     },
   ));
 
-  Future<void> _ensureStarted() async {
-    if (_server != null) return;
-    _server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0, shared: true);
-    _server!.listen(_handleRequest, onError: (Object err) {
-      debugPrint('[MegaProxy] Server error: $err');
-    });
-    debugPrint('[MegaProxy] Started on 127.0.0.1:${_server!.port}');
+  Future<void> _ensureStarted() {
+    if (_isolateCmdPort != null && _serverPort != null) {
+      return Future.value();
+    }
+    return _startFuture ??= () async {
+      final readyPort = ReceivePort();
+      await Isolate.spawn(_megaProxyIsolateMain, readyPort.sendPort);
+      final initMsg = await readyPort.first as List;
+      readyPort.close();
+      _serverPort = initMsg[0] as int;
+      _isolateCmdPort = initMsg[1] as SendPort;
+      debugPrint('[MegaProxy] Isolate server started on 127.0.0.1:$_serverPort');
+    }();
   }
 
   static Uint8List _b64UrlDecode(String raw) {
@@ -152,24 +392,27 @@ class MegaProxyService {
 
     await _ensureStarted();
 
-    if (_entries.length >= 60) {
-      _entries.remove(_entries.keys.first);
-    }
     final id = (++_counter).toString();
-    _entries[id] = _MegaStreamEntry(
-      fileId: parsed.fileId,
-      cdnUrl: cdnUrl,
-      fileSize: fileSize,
-      aesKey: aesKey,
-      nonce8: nonce8,
-      mimeType: mimeType,
-      fileName: fileName,
-    );
+    final ack = ReceivePort();
+    _isolateCmdPort!.send({
+      'type': 'register',
+      'id': id,
+      'fileId': parsed.fileId,
+      'cdnUrl': cdnUrl,
+      'fileSize': fileSize,
+      'aesKey': aesKey,
+      'nonce8': nonce8,
+      'mimeType': mimeType,
+      'fileName': fileName,
+      'reply': ack.sendPort,
+    });
+    await ack.first;
+    ack.close();
 
-    return 'http://127.0.0.1:${_server!.port}/mega/$id/$fileName';
+    return 'http://127.0.0.1:$_serverPort/mega/$id/$fileName';
   }
 
-  ({int start, int end, bool isRange}) _parseRange(
+  static ({int start, int end, bool isRange}) _parseRange(
       String? rangeHeader, int fileSize) {
     if (rangeHeader != null) {
       final m = RegExp(r'bytes=(\d*)-(\d*)').firstMatch(rangeHeader);
@@ -189,117 +432,5 @@ class MegaProxyService {
       }
     }
     return (start: 0, end: fileSize - 1, isRange: false);
-  }
-
-  Future<HttpClientResponse> _openCdnRange(
-      _MegaStreamEntry entry, int alignedStart, int end) async {
-    Future<HttpClientResponse> requestUrl(String url) async {
-      final req = await _httpClient.getUrl(Uri.parse(url));
-      req.headers.set('User-Agent', WebViewService.cleanUserAgent);
-      req.headers.set('Range', 'bytes=$alignedStart-$end');
-      return req.close();
-    }
-
-    var res = await requestUrl(entry.cdnUrl);
-    if (res.statusCode == 403 || res.statusCode == 410) {
-      await res.drain<void>().catchError((_) {});
-      final refreshed = await _fetchMegaFileMeta(entry.fileId);
-      final newUrl = (refreshed?['g'] ?? '').toString().trim();
-      if (newUrl.startsWith('http')) {
-        entry.cdnUrl = newUrl;
-        res = await requestUrl(newUrl);
-      }
-    }
-    return res;
-  }
-
-  Future<void> _handleRequest(HttpRequest request) async {
-    final segments = request.uri.pathSegments;
-    if (segments.length < 2 || segments[0] != 'mega') {
-      request.response.statusCode = HttpStatus.notFound;
-      await request.response.close();
-      return;
-    }
-    final entry = _entries[segments[1]];
-    if (entry == null) {
-      request.response.statusCode = HttpStatus.notFound;
-      await request.response.close();
-      return;
-    }
-
-    if (request.method == 'HEAD') {
-      request.response.statusCode = HttpStatus.ok;
-      request.response.headers.set('Content-Type', entry.mimeType);
-      request.response.headers.set('Accept-Ranges', 'bytes');
-      request.response.headers.set('Content-Length', entry.fileSize.toString());
-      await request.response.close();
-      return;
-    }
-
-    final range = _parseRange(
-      request.headers.value(HttpHeaders.rangeHeader),
-      entry.fileSize,
-    );
-    final start = range.start;
-    final end = range.end;
-    final contentLength = end - start + 1;
-
-    final blockIndex = start ~/ 16;
-    final alignedStart = blockIndex * 16;
-    int toSkip = start - alignedStart;
-
-    HttpClientResponse? cdnRes;
-    try {
-      cdnRes = await _openCdnRange(entry, alignedStart, end);
-      if (cdnRes.statusCode >= 400) {
-        request.response.statusCode = HttpStatus.badGateway;
-        await cdnRes.drain<void>().catchError((_) {});
-        await request.response.close();
-        return;
-      }
-
-      request.response.statusCode =
-          range.isRange ? HttpStatus.partialContent : HttpStatus.ok;
-      request.response.headers.set('Content-Type', entry.mimeType);
-      request.response.headers.set('Accept-Ranges', 'bytes');
-      request.response.headers.set('Content-Length', contentLength.toString());
-      if (range.isRange) {
-        request.response.headers.set(
-          'Content-Range',
-          'bytes $start-$end/${entry.fileSize}',
-        );
-      }
-
-      final ctrIv = Uint8List(16);
-      ctrIv.setRange(0, 8, entry.nonce8);
-      final ivData = ByteData.sublistView(ctrIv);
-      ivData.setUint32(8, (blockIndex >> 32) & 0xFFFFFFFF, Endian.big);
-      ivData.setUint32(12, blockIndex & 0xFFFFFFFF, Endian.big);
-
-      final cipher = CTRStreamCipher(AESEngine())
-        ..init(false, ParametersWithIV(KeyParameter(entry.aesKey), ctrIv));
-
-      await for (final chunk in cdnRes) {
-        if (chunk.isEmpty) continue;
-        final src = chunk is Uint8List ? chunk : Uint8List.fromList(chunk);
-        final dec = Uint8List(src.length);
-        cipher.processBytes(src, 0, src.length, dec, 0);
-        if (toSkip > 0) {
-          if (toSkip >= dec.length) {
-            toSkip -= dec.length;
-            continue;
-          }
-          request.response.add(dec.sublist(toSkip));
-          toSkip = 0;
-        } else {
-          request.response.add(dec);
-        }
-      }
-      await request.response.close();
-    } catch (_) {
-      try {
-        await request.response.close();
-      } catch (_) {}
-    }
   }
 }

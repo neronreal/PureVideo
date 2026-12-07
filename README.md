@@ -6,9 +6,12 @@
 
 ## Twórcy
 
-- **[majusss](https://github.com/majusss)** – pierwotny twórca projektu PureVideo (architektura bazowa, odtwarzacz, obsługa kont i historii oglądania)
-- **[xxXigmatXxx](https://github.com/xxXigmatXxx)** – twórca forka bazowego (przebudowa UI pod telefon i Android TV, natywne resolvery w Darcie, Źródła dodatkowe, mechanizm OTA)
-- **[neronreal](https://codefloe.com/neronreal)** – twórca **PureVideo - Continued** (utrzymanie projektu, poprawki odtwarzania Byse/CDA/Vidneo, integracja Bajeczki24 i dalszy rozwój)
+- **[majusss](https://github.com/majusss)** – pierwotny twórca projektu PureVideo  
+  Architektura bazowa, odtwarzacz, obsługa kont i historia oglądania.
+- **[xxXigmatXxx](https://github.com/xxXigmatXxx)** – twórca forka bazowego  
+  Interfejs pod telefon i Android TV, natywne resolvery w Darcie, Źródła dodatkowe, mechanizm OTA.
+- **[neronreal](https://codefloe.com/neronreal)** – twórca **PureVideo - Continued**  
+  Utrzymanie projektu, poprawki odtwarzania Byse/CDA/Vidneo, integracja Bajeczki24 i dalszy rozwój.
 
 ## Najważniejsze funkcje
 

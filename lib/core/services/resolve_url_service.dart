@@ -2213,20 +2213,41 @@ class ResolveUrlService {
     return 500;
   }
 
+  static int _sourcePriority(String? sourceName) {
+    final s = (sourceName ?? '').trim().toLowerCase();
+    if (s.contains('dodatkowe')) return 0;
+    if (s.contains('bajeczki24')) return 1;
+    if (s.contains('obejrzyj')) return 2;
+    if (s.contains('ekino')) return 3;
+    if (s.contains('docchi')) return 4;
+    return 5;
+  }
+
   static List<VideoSource> sortByQuality(List<VideoSource> sources) {
     if (sources.length <= 1) return sources;
     final indexed = sources.asMap().entries.toList()
       ..sort((a, b) {
         final cmp = _qualityScore(b.value).compareTo(_qualityScore(a.value));
-        return cmp != 0 ? cmp : a.key.compareTo(b.key);
+        if (cmp != 0) return cmp;
+        final pCmp = _sourcePriority(a.value.sourceName)
+            .compareTo(_sourcePriority(b.value.sourceName));
+        return pCmp != 0 ? pCmp : a.key.compareTo(b.key);
       });
     return indexed.map((e) => e.value).toList();
   }
 
   Future<List<VideoSource>> resolve(List<HostLink> urls) async {
     debugPrint('Resolving URLs: $urls');
+    final prioritizedUrls = urls.asMap().entries.toList()
+      ..sort((a, b) {
+        final pCmp = _sourcePriority(a.value.sourceName)
+            .compareTo(_sourcePriority(b.value.sourceName));
+        return pCmp != 0 ? pCmp : a.key.compareTo(b.key);
+      });
     final seenUrls = <String>{};
-    final unwrappedResults = await Future.wait(urls.map((u) async {
+    final unwrappedResults =
+        await Future.wait(prioritizedUrls.map((entry) async {
+      final u = entry.value;
       final raw = u.url.trim();
       if (raw.isEmpty || raw.contains('upzone.cc') || !seenUrls.add(raw)) {
         return null;
@@ -2273,19 +2294,28 @@ class ResolveUrlService {
       }
     }
 
-    if (!nativeSources.any((v) => v.host.toLowerCase().contains('byse')) &&
-        deferredByse.isNotEmpty) {
+    if (deferredByse.isNotEmpty) {
+      final resolvedByseServices = nativeSources
+          .where((v) => v.host.toLowerCase().contains('byse'))
+          .map((v) => (v.sourceName ?? '').trim())
+          .toSet();
+
       for (final u in deferredByse) {
+        final srcName = (u.sourceName ?? '').trim();
+        if (srcName.isEmpty
+            ? resolvedByseServices.isNotEmpty
+            : resolvedByseServices.contains(srcName)) {
+          continue;
+        }
         final resolved = await _resolveDirectInDart(u, u.url, allowByse: true);
         if (resolved.isNotEmpty) {
-          final srcName = u.sourceName;
           nativeSources.addAll(
-            srcName == null
+            srcName.isEmpty
                 ? resolved
                 : resolved.map((v) => v.copyWith(sourceName: srcName)),
           );
           remainingUrls.remove(u);
-          break;
+          resolvedByseServices.add(srcName);
         }
       }
     }

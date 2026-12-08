@@ -212,6 +212,42 @@ class _PlayerViewState extends State<PlayerView>
     );
   }
 
+  Widget _buildSourceMetaBadges(String lang, String? qual, bool isWeb) {
+    final secondaryChips = <Widget>[
+      if (qual != null)
+        _buildBadge(
+          qual,
+          const Color(0xFF263238),
+          const Color(0xFF81C784),
+        ),
+      _buildBadge(
+        isWeb ? 'Odtwarzacz Web' : 'Odtwarzacz natywny',
+        isWeb ? const Color(0xFF1A2736) : const Color(0xFF1B3320),
+        isWeb ? const Color(0xFF90CAF9) : const Color(0xFF69F0AE),
+      ),
+    ];
+
+    if (lang.contains('•') || lang.length > 14) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildBadge(lang, Colors.white12, Colors.white),
+          const SizedBox(height: 5),
+          Wrap(spacing: 6, runSpacing: 4, children: secondaryChips),
+        ],
+      );
+    }
+
+    return Wrap(
+      spacing: 6,
+      runSpacing: 4,
+      children: [
+        _buildBadge(lang, Colors.white12, Colors.white),
+        ...secondaryChips,
+      ],
+    );
+  }
+
   void _showSourcesBottomSheet(
       BuildContext context, PlayerState state, PlayerBloc bloc) {
     final sources = (state.videoSources ?? const <VideoSource>[]).where((s) => !s.host.contains('(Web)')).toList();
@@ -353,35 +389,7 @@ class _PlayerViewState extends State<PlayerView>
                                         ],
                                       ),
                                       const SizedBox(height: 5),
-                                      _buildBadge(
-                                        lang,
-                                        Colors.white12,
-                                        Colors.white,
-                                      ),
-                                      const SizedBox(height: 5),
-                                      Wrap(
-                                        spacing: 6,
-                                        runSpacing: 4,
-                                        children: [
-                                          if (qual != null)
-                                            _buildBadge(
-                                              qual,
-                                              const Color(0xFF263238),
-                                              const Color(0xFF81C784),
-                                            ),
-                                          _buildBadge(
-                                            isWeb
-                                                ? 'Odtwarzacz Web'
-                                                : 'Odtwarzacz natywny',
-                                            isWeb
-                                                ? const Color(0xFF1A2736)
-                                                : const Color(0xFF1B3320),
-                                            isWeb
-                                                ? const Color(0xFF90CAF9)
-                                                : const Color(0xFF69F0AE),
-                                          ),
-                                        ],
-                                      ),
+                                      _buildSourceMetaBadges(lang, qual, isWeb),
                                     ],
                                   ),
                                 ),

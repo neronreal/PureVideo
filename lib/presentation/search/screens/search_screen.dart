@@ -237,6 +237,10 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
                             border: InputBorder.none,
                             contentPadding: const EdgeInsets.symmetric(
                                 horizontal: 14, vertical: 14),
+                            suffixIconConstraints: const BoxConstraints(
+                              minWidth: 0,
+                              minHeight: 0,
+                            ),
                             suffixIcon: ValueListenableBuilder<TextEditingValue>(
                               valueListenable: _searchController,
                               builder: (_, val, __) {

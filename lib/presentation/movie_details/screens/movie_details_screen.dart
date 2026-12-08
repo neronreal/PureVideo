@@ -379,6 +379,53 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
     );
   }
 
+  Widget _buildSourceMeta(
+    String lang,
+    String? qual,
+    bool isWeb, {
+    String webLabel = 'Odtwarzacz Web',
+    String nativeLabel = 'Odtwarzacz natywny',
+  }) {
+    final secondaryChips = <Widget>[
+      if (qual != null)
+        _buildSourceBadge(
+          qual,
+          const Color(0xFF263238),
+          const Color(0xFF81C784),
+        ),
+      _buildSourceBadge(
+        isWeb ? webLabel : nativeLabel,
+        isWeb ? const Color(0xFF1A2736) : const Color(0xFF1B3320),
+        isWeb ? const Color(0xFF90CAF9) : const Color(0xFF69F0AE),
+      ),
+    ];
+
+    final splitLine = lang.contains('•') || lang.length > 14;
+    if (splitLine) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildSourceBadge(lang, Colors.white12, Colors.white),
+          const SizedBox(height: 5),
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            children: secondaryChips,
+          ),
+        ],
+      );
+    }
+
+    return Wrap(
+      spacing: 6,
+      runSpacing: 4,
+      children: [
+        _buildSourceBadge(lang, Colors.white12, Colors.white),
+        ...secondaryChips,
+      ],
+    );
+  }
+
   void _showMovieLinksBottomSheet(
       BuildContext context, MovieDetailsState state) {
     final sources = _settingsService.filterSourcesByQuality(
@@ -513,35 +560,7 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
                                         ),
                                       ),
                                       const SizedBox(height: 6),
-                                      _buildSourceBadge(
-                                        lang,
-                                        Colors.white12,
-                                        Colors.white,
-                                      ),
-                                      const SizedBox(height: 5),
-                                      Wrap(
-                                        spacing: 6,
-                                        runSpacing: 4,
-                                        children: [
-                                          if (qual != null)
-                                            _buildSourceBadge(
-                                              qual,
-                                              const Color(0xFF263238),
-                                              const Color(0xFF81C784),
-                                            ),
-                                          _buildSourceBadge(
-                                            isWeb
-                                                ? 'Odtwarzacz Web'
-                                                : 'Odtwarzacz natywny',
-                                            isWeb
-                                                ? const Color(0xFF1A2736)
-                                                : const Color(0xFF1B3320),
-                                            isWeb
-                                                ? const Color(0xFF90CAF9)
-                                                : const Color(0xFF69F0AE),
-                                          ),
-                                        ],
-                                      ),
+                                      _buildSourceMeta(lang, qual, isWeb),
                                     ],
                                   ),
                                 ),
@@ -799,34 +818,12 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
                                               ),
                                             ),
                                             const SizedBox(height: 5),
-                                            _buildSourceBadge(
+                                            _buildSourceMeta(
                                               lang,
-                                              Colors.white12,
-                                              Colors.white,
-                                            ),
-                                            const SizedBox(height: 5),
-                                            Wrap(
-                                              spacing: 6,
-                                              runSpacing: 4,
-                                              children: [
-                                                if (qual != null)
-                                                  _buildSourceBadge(
-                                                    qual,
-                                                    const Color(0xFF263238),
-                                                    const Color(0xFF81C784),
-                                                  ),
-                                                _buildSourceBadge(
-                                                  isWeb
-                                                      ? 'Web'
-                                                      : 'Natywny',
-                                                  isWeb
-                                                      ? const Color(0xFF1A2736)
-                                                      : const Color(0xFF1B3320),
-                                                  isWeb
-                                                      ? const Color(0xFF90CAF9)
-                                                      : const Color(0xFF69F0AE),
-                                                ),
-                                              ],
+                                              qual,
+                                              isWeb,
+                                              webLabel: 'Web',
+                                              nativeLabel: 'Natywny',
                                             ),
                                           ],
                                         ),

@@ -107,7 +107,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 icon: Icons.play_circle_outline_rounded,
                 title: 'Odtwarzacz',
                 subtitle:
-                    'Przyciski przewijania, suwaki jasności i głośności oraz następny odcinek',
+                    'Widoczność przycisków przewijania, następnego odcinka oraz suwaków',
                 onTap: () {
                   context.pushNamed('player_settings');
                 },

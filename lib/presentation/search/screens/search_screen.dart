@@ -110,15 +110,18 @@ class SearchScreenContent extends StatefulWidget {
   State<SearchScreenContent> createState() => _SearchScreenContentState();
 }
 
-class _SearchScreenContentState extends State<SearchScreenContent> {
+class _SearchScreenContentState extends State<SearchScreenContent>
+    with WidgetsBindingObserver {
   final TextEditingController _searchController = TextEditingController();
   final TvNavController _tvNav = TvNavController.instance;
   late final List<MovieModel> _suggested;
   Timer? _debounce;
+  double _prevBottomInset = 0.0;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final merged = getIt<MergeService>().getMovies;
     _suggested = (merged.isNotEmpty
             ? merged
@@ -126,6 +129,21 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
         .take(24)
         .toList();
     _tvNav.searchInputNode.onKeyEvent = _onSearchInputKey;
+  }
+
+  @override
+  void didChangeMetrics() {
+    super.didChangeMetrics();
+    if (!mounted) return;
+    final bottomInset = View.maybeOf(context)?.viewInsets.bottom ?? 0.0;
+    if (_prevBottomInset > 0 &&
+        bottomInset == 0 &&
+        !DeviceUtils.isWideLayout(context)) {
+      if (_tvNav.searchInputNode.hasFocus) {
+        _tvNav.searchInputNode.unfocus();
+      }
+    }
+    _prevBottomInset = bottomInset;
   }
 
   KeyEventResult _onSearchInputKey(FocusNode node, KeyEvent event) {
@@ -158,6 +176,7 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _tvNav.searchInputNode.onKeyEvent = null;
     _debounce?.cancel();
     _searchController.dispose();
@@ -166,6 +185,9 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
 
   void _submitSearch() {
     _debounce?.cancel();
+    if (!DeviceUtils.isWideLayout(context) && _tvNav.searchInputNode.hasFocus) {
+      _tvNav.searchInputNode.unfocus();
+    }
     final query = _searchController.text.trim();
     if (query.isNotEmpty) {
       context.read<SearchBloc>().add(SearchRequested(query));
@@ -200,6 +222,7 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
     return BlocBuilder<SearchBloc, SearchState>(
       builder: (context, state) {
         return CustomScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           slivers: [
             SliverPadding(
               padding: EdgeInsets.fromLTRB(
@@ -227,7 +250,7 @@ class _SearchScreenContentState extends State<SearchScreenContent> {
                           onSubmitted: (_) => _submitSearch(),
                           style: const TextStyle(color: Colors.white),
                           decoration: InputDecoration(
-                            hintText: 'Szukaj filmów i seriali...',
+                            hintText: 'Szukaj filmów...',
                             hintStyle: const TextStyle(
                                 color: Colors.white54, fontSize: 14),
                             prefixIcon: const Icon(

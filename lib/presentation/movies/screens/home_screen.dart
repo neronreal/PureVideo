@@ -920,71 +920,75 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               const SizedBox(height: 12),
               // Floating TryBox-style Frosted Capsule Nav Strip
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Container(
-                  padding: const EdgeInsets.all(4),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withAlpha(175),
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(
-                      color: Colors.white.withAlpha(28),
-                      width: 0.9,
-                    ),
+              Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: Colors.black.withAlpha(175),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: Colors.white.withAlpha(28),
+                    width: 0.9,
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _buildCapsuleTab(
-                        label: 'Wszystko',
-                        selected: _selectedFilter == _HomeFilter.all &&
-                            _selectedCategory == null,
-                        onTap: () => setState(() {
-                          _selectedFilter = _HomeFilter.all;
-                          _selectedCategory = null;
-                        }),
-                      ),
-                      const SizedBox(width: 4),
-                      _buildCapsuleTab(
-                        label: 'Filmy',
-                        selected: _selectedFilter == _HomeFilter.movies,
-                        onTap: () => setState(() {
-                          _selectedFilter =
-                              _selectedFilter == _HomeFilter.movies
-                                  ? _HomeFilter.all
-                                  : _HomeFilter.movies;
-                        }),
-                      ),
-                      const SizedBox(width: 4),
-                      _buildCapsuleTab(
-                        label: 'Seriale',
-                        selected: _selectedFilter == _HomeFilter.series,
-                        onTap: () => setState(() {
-                          _selectedFilter =
-                              _selectedFilter == _HomeFilter.series
-                                  ? _HomeFilter.all
-                                  : _HomeFilter.series;
-                        }),
-                      ),
-                      const SizedBox(width: 4),
-                      _buildCapsuleTab(
-                        label: 'Moja lista',
-                        selected: _selectedFilter == _HomeFilter.myList,
-                        onTap: () => setState(() {
-                          _selectedFilter =
-                              _selectedFilter == _HomeFilter.myList
-                                  ? _HomeFilter.all
-                                  : _HomeFilter.myList;
-                        }),
-                      ),
-                      const SizedBox(width: 4),
-                      _buildCapsuleTab(
-                        label: _selectedCategory ?? 'Kategorie',
-                        selected: _selectedCategory != null,
-                        hasDropdown: true,
-                        onTap: () => _showCategoryPicker(context, allCategories),
-                      ),
-                    ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(999),
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _buildCapsuleTab(
+                          label: 'Wszystko',
+                          selected: _selectedFilter == _HomeFilter.all &&
+                              _selectedCategory == null,
+                          onTap: () => setState(() {
+                            _selectedFilter = _HomeFilter.all;
+                            _selectedCategory = null;
+                          }),
+                        ),
+                        const SizedBox(width: 4),
+                        _buildCapsuleTab(
+                          label: 'Filmy',
+                          selected: _selectedFilter == _HomeFilter.movies,
+                          onTap: () => setState(() {
+                            _selectedFilter =
+                                _selectedFilter == _HomeFilter.movies
+                                    ? _HomeFilter.all
+                                    : _HomeFilter.movies;
+                          }),
+                        ),
+                        const SizedBox(width: 4),
+                        _buildCapsuleTab(
+                          label: 'Seriale',
+                          selected: _selectedFilter == _HomeFilter.series,
+                          onTap: () => setState(() {
+                            _selectedFilter =
+                                _selectedFilter == _HomeFilter.series
+                                    ? _HomeFilter.all
+                                    : _HomeFilter.series;
+                          }),
+                        ),
+                        const SizedBox(width: 4),
+                        _buildCapsuleTab(
+                          label: 'Moja lista',
+                          selected: _selectedFilter == _HomeFilter.myList,
+                          onTap: () => setState(() {
+                            _selectedFilter =
+                                _selectedFilter == _HomeFilter.myList
+                                    ? _HomeFilter.all
+                                    : _HomeFilter.myList;
+                          }),
+                        ),
+                        const SizedBox(width: 4),
+                        _buildCapsuleTab(
+                          label: _selectedCategory ?? 'Kategorie',
+                          selected: _selectedCategory != null,
+                          hasDropdown: true,
+                          onTap: () =>
+                              _showCategoryPicker(context, allCategories),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),

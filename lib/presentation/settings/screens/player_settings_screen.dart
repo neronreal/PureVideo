@@ -31,26 +31,6 @@ class _PlayerSettingsScreenState extends State<PlayerSettingsScreen> {
                 title: 'Interfejs odtwarzacza',
                 items: [
                   SettingsItem(
-                    icon: Icons.forward_10_rounded,
-                    title: 'Przyciski -10s i +10s',
-                    subtitle: _settingsService.showPlayerSeekButtons
-                        ? 'Widoczne na środku odtwarzacza'
-                        : 'Ukryte na środku odtwarzacza',
-                    onTap: () {
-                      _settingsService.setShowPlayerSeekButtons(
-                        !_settingsService.showPlayerSeekButtons,
-                      );
-                    },
-                    trailing: ExcludeFocus(
-                      child: Switch(
-                        value: _settingsService.showPlayerSeekButtons,
-                        onChanged: (value) {
-                          _settingsService.setShowPlayerSeekButtons(value);
-                        },
-                      ),
-                    ),
-                  ),
-                  SettingsItem(
                     icon: Icons.tune_rounded,
                     title: 'Suwaki jasności i głośności',
                     subtitle: _settingsService.showPlayerSideSliders
@@ -86,6 +66,26 @@ class _PlayerSettingsScreenState extends State<PlayerSettingsScreen> {
                         value: _settingsService.showNextEpisodeButton,
                         onChanged: (value) {
                           _settingsService.setShowNextEpisodeButton(value);
+                        },
+                      ),
+                    ),
+                  ),
+                  SettingsItem(
+                    icon: Icons.forward_10_rounded,
+                    title: 'Przyciski -10s i +10s',
+                    subtitle: _settingsService.showPlayerSeekButtons
+                        ? 'Widoczne na środku odtwarzacza'
+                        : 'Ukryte na środku odtwarzacza',
+                    onTap: () {
+                      _settingsService.setShowPlayerSeekButtons(
+                        !_settingsService.showPlayerSeekButtons,
+                      );
+                    },
+                    trailing: ExcludeFocus(
+                      child: Switch(
+                        value: _settingsService.showPlayerSeekButtons,
+                        onChanged: (value) {
+                          _settingsService.setShowPlayerSeekButtons(value);
                         },
                       ),
                     ),

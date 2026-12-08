@@ -1,4 +1,3 @@
-import 'package:diacritic/diacritic.dart';
 import 'package:dio/dio.dart';
 import 'package:purevideo/core/utils/supported_enum.dart';
 import 'package:purevideo/data/models/movie_model.dart';
@@ -18,8 +17,7 @@ class DocchiSearchRepository implements SearchRepository {
     },
   ));
 
-  String _norm(String s) =>
-      removeDiacritics(s.toLowerCase()).replaceAll(RegExp(r'\s+'), ' ').trim();
+  String _norm(String s) => DocchiMovieRepository.normalizeSearchText(s);
 
   @override
   Future<List<ServiceMovieModel>> searchMovies(String query) async {
@@ -33,7 +31,8 @@ class DocchiSearchRepository implements SearchRepository {
     for (final item in catalog) {
       final tMain = (item['title'] ?? '').toString().trim();
       final tEn = (item['title_en'] ?? '').toString().trim();
-      final combined = _norm('$tEn $tMain');
+      final combined =
+          (item['_norm'] as String?) ?? _norm('$tEn $tMain');
       if (combined.isEmpty) continue;
 
       if (!tokens.every((tok) => combined.contains(tok))) continue;
@@ -44,11 +43,13 @@ class DocchiSearchRepository implements SearchRepository {
       if (slug.isEmpty) continue;
 
       final displayTitle = tEn.isNotEmpty ? tEn : tMain;
-      final normDisplay = _norm(displayTitle);
+      final normMain = (item['_normMain'] as String?) ?? _norm(tMain);
+      final normEn = (item['_normEn'] as String?) ?? _norm(tEn);
+      final normDisplay = tEn.isNotEmpty ? normEn : normMain;
       int score = int.tryParse((item['season_year'] ?? '').toString()) ?? 0;
-      if (normDisplay == q || _norm(tMain) == q) {
+      if (normDisplay == q || normMain == q) {
         score += 100000;
-      } else if (normDisplay.startsWith(q) || _norm(tMain).startsWith(q)) {
+      } else if (normDisplay.startsWith(q) || normMain.startsWith(q)) {
         score += 20000;
       }
 

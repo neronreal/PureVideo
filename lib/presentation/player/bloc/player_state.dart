@@ -15,6 +15,7 @@ class PlayerState extends Equatable {
   final bool isCasting;
   final String? castDeviceName;
   final SeekDirection? seekDirection;
+  final int seekSeconds;
   final Duration position;
   final Duration duration;
   final List<VideoSource>? videoSources;
@@ -35,6 +36,7 @@ class PlayerState extends Equatable {
     this.isCasting = false,
     this.castDeviceName,
     this.seekDirection,
+    this.seekSeconds = 0,
     this.position = Duration.zero,
     this.duration = Duration.zero,
     this.videoSources,
@@ -56,6 +58,7 @@ class PlayerState extends Equatable {
     String? castDeviceName,
     bool clearCastDeviceName = false,
     SeekDirection? seekDirection,
+    int? seekSeconds,
     Duration? position,
     Duration? duration,
     List<VideoSource>? videoSources,
@@ -78,6 +81,7 @@ class PlayerState extends Equatable {
           ? null
           : (castDeviceName ?? this.castDeviceName),
       seekDirection: seekDirection ?? this.seekDirection,
+      seekSeconds: seekSeconds ?? this.seekSeconds,
       position: position ?? this.position,
       duration: duration ?? this.duration,
       videoSources: videoSources ?? this.videoSources,
@@ -100,6 +104,7 @@ class PlayerState extends Equatable {
         isCasting,
         castDeviceName,
         seekDirection,
+        seekSeconds,
         position,
         duration,
         videoSources,

@@ -72,7 +72,8 @@ class EkinoSearchRepository extends SearchRepository {
     final moviesList = <ServiceMovieModel>[];
     final seriesList = <ServiceMovieModel>[];
 
-    for (final movieElement in document.querySelectorAll('.movies-list-item')) {
+    for (final movieElement
+        in document.querySelectorAll('.movies-list-item').take(40)) {
       final coverElement = movieElement.querySelector('.cover-list a');
       if (coverElement == null) continue;
       final rawUrl = (coverElement.attributes['href'] ?? '').trim();
@@ -134,6 +135,6 @@ class EkinoSearchRepository extends SearchRepository {
       if (i < moviesList.length) combined.add(moviesList[i]);
     }
     combined.sort((a, b) => score(a).compareTo(score(b)));
-    return combined;
+    return combined.take(25).toList();
   }
 }

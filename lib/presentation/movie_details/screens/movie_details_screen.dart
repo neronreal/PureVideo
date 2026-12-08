@@ -513,15 +513,16 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
                                         ),
                                       ),
                                       const SizedBox(height: 6),
+                                      _buildSourceBadge(
+                                        lang,
+                                        Colors.white12,
+                                        Colors.white,
+                                      ),
+                                      const SizedBox(height: 5),
                                       Wrap(
                                         spacing: 6,
                                         runSpacing: 4,
                                         children: [
-                                          _buildSourceBadge(
-                                            lang,
-                                            Colors.white12,
-                                            Colors.white,
-                                          ),
                                           if (qual != null)
                                             _buildSourceBadge(
                                               qual,
@@ -798,15 +799,16 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
                                               ),
                                             ),
                                             const SizedBox(height: 5),
+                                            _buildSourceBadge(
+                                              lang,
+                                              Colors.white12,
+                                              Colors.white,
+                                            ),
+                                            const SizedBox(height: 5),
                                             Wrap(
                                               spacing: 6,
                                               runSpacing: 4,
                                               children: [
-                                                _buildSourceBadge(
-                                                  lang,
-                                                  Colors.white12,
-                                                  Colors.white,
-                                                ),
                                                 if (qual != null)
                                                   _buildSourceBadge(
                                                     qual,

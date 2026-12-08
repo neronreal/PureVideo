@@ -55,11 +55,15 @@ class SeekTo extends PlayerEvent {
 
 class SeekWithDirection extends PlayerEvent {
   final bool isForward;
+  final bool hideOverlay;
 
-  const SeekWithDirection({required this.isForward});
+  const SeekWithDirection({
+    required this.isForward,
+    this.hideOverlay = true,
+  });
 
   @override
-  List<Object> get props => [isForward];
+  List<Object> get props => [isForward, hideOverlay];
 }
 
 class ChangeVideoSource extends PlayerEvent {

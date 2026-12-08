@@ -103,7 +103,8 @@ class PlayerView extends StatefulWidget {
   State<PlayerView> createState() => _PlayerViewState();
 }
 
-class _PlayerViewState extends State<PlayerView> {
+class _PlayerViewState extends State<PlayerView>
+    with SingleTickerProviderStateMixin {
   double? _draggingProgress;
   double _brightness = 0.5;
   double _volume = 1.0;
@@ -111,6 +112,13 @@ class _PlayerViewState extends State<PlayerView> {
   Timer? _seekReleaseTimer;
   final FocusNode _rootFocusNode = FocusNode();
   final FocusNode _playPauseFocusNode = FocusNode();
+  late final AnimationController _rippleController = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 520),
+  );
+  Offset? _lastRippleTapPos;
+  DateTime? _lastVideoTapTime;
+  Offset? _lastVideoTapPos;
 
   @override
   void initState() {
@@ -132,9 +140,58 @@ class _PlayerViewState extends State<PlayerView> {
   @override
   void dispose() {
     _seekReleaseTimer?.cancel();
+    _rippleController.dispose();
     _rootFocusNode.dispose();
     _playPauseFocusNode.dispose();
     super.dispose();
+  }
+
+  void _triggerRippleAt(Offset? localPos) {
+    _lastRippleTapPos = localPos;
+    _rippleController.forward(from: 0.0);
+  }
+
+  void _handleVideoTapUp(
+    BuildContext context,
+    TapUpDetails details,
+    PlayerBloc bloc,
+    PlayerState state,
+  ) {
+    final now = DateTime.now();
+    final width = MediaQuery.sizeOf(context).width;
+    final dx = details.localPosition.dx;
+    final SeekDirection? tapDir = dx < width * 0.44
+        ? SeekDirection.backward
+        : (dx > width * 0.56 ? SeekDirection.forward : null);
+
+    if (state.isSeeking && tapDir != null && tapDir == state.seekDirection) {
+      _triggerRippleAt(details.localPosition);
+      bloc.add(SeekWithDirection(isForward: tapDir == SeekDirection.forward));
+      _lastVideoTapTime = now;
+      _lastVideoTapPos = details.localPosition;
+      return;
+    }
+
+    final isDoubleTap = _lastVideoTapTime != null &&
+        _lastVideoTapPos != null &&
+        tapDir != null &&
+        now.difference(_lastVideoTapTime!).inMilliseconds <= 280 &&
+        (details.localPosition - _lastVideoTapPos!).distance <= 80;
+
+    if (isDoubleTap) {
+      _lastVideoTapTime = now;
+      _lastVideoTapPos = details.localPosition;
+      _triggerRippleAt(details.localPosition);
+      bloc.add(SeekWithDirection(
+        isForward: tapDir == SeekDirection.forward,
+        hideOverlay: true,
+      ));
+      return;
+    }
+
+    _lastVideoTapTime = now;
+    _lastVideoTapPos = details.localPosition;
+    bloc.add(const ToggleControlsVisibility());
   }
 
   Widget _buildBadge(String text, Color bg, Color fg) {
@@ -296,15 +353,16 @@ class _PlayerViewState extends State<PlayerView> {
                                         ],
                                       ),
                                       const SizedBox(height: 5),
+                                      _buildBadge(
+                                        lang,
+                                        Colors.white12,
+                                        Colors.white,
+                                      ),
+                                      const SizedBox(height: 5),
                                       Wrap(
                                         spacing: 6,
                                         runSpacing: 4,
                                         children: [
-                                          _buildBadge(
-                                            lang,
-                                            Colors.white12,
-                                            Colors.white,
-                                          ),
                                           if (qual != null)
                                             _buildBadge(
                                               qual,
@@ -780,22 +838,19 @@ class _PlayerViewState extends State<PlayerView> {
         }
       },
       child: GestureDetector(
-        onTap: () {
-          bloc.add(const ToggleControlsVisibility());
-        },
+        onTapUp: (details) => _handleVideoTapUp(context, details, bloc, state),
         behavior: HitTestBehavior.translucent,
         child: Stack(
           children: [
             _buildSeekingIndicator(state),
             _buildLoadingIndicator(state),
-            _buildDoubleTapControls(bloc),
             ExcludeFocus(
               excluding: !state.isOverlayVisible,
               child: IgnorePointer(
                 ignoring: !state.isOverlayVisible,
                 child: AnimatedOpacity(
                   opacity: state.isOverlayVisible ? 1.0 : 0.0,
-                  duration: const Duration(milliseconds: 250),
+                  duration: const Duration(milliseconds: 120),
                   child: Container(
                     decoration: const BoxDecoration(
                       gradient: LinearGradient(
@@ -839,27 +894,100 @@ class _PlayerViewState extends State<PlayerView> {
   }
 
   Widget _buildSeekingIndicator(PlayerState state) {
-    return Center(
-      child: Transform(
-        transform: Matrix4.translationValues(
-            state.seekDirection == SeekDirection.forward ? 120 : -120, 0, 0),
-        child: AnimatedOpacity(
-          opacity: state.isSeeking ? 1 : 0,
-          duration: const Duration(milliseconds: 220),
-          child: Container(
-            padding: const EdgeInsets.all(11),
-            decoration: const BoxDecoration(
-              color: Colors.black54,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              state.seekDirection == SeekDirection.forward
-                  ? Icons.forward_10
-                  : Icons.replay_10,
-              size: 38,
-              color: Colors.white,
-            ),
-          ),
+    final isForward = state.seekDirection == SeekDirection.forward;
+    final secondsLabel = state.seekSeconds > 0 ? state.seekSeconds : 10;
+
+    return IgnorePointer(
+      child: AnimatedOpacity(
+        opacity: state.isSeeking ? 1.0 : 0.0,
+        duration: const Duration(milliseconds: 160),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final waveWidth = constraints.maxWidth * 0.46;
+            final waveHeight = constraints.maxHeight;
+            final Offset? localTap = _lastRippleTapPos == null
+                ? null
+                : Offset(
+                    isForward
+                        ? _lastRippleTapPos!.dx -
+                            (constraints.maxWidth - waveWidth)
+                        : _lastRippleTapPos!.dx,
+                    _lastRippleTapPos!.dy,
+                  );
+
+            return Align(
+              alignment:
+                  isForward ? Alignment.centerRight : Alignment.centerLeft,
+              child: ClipRRect(
+                borderRadius: isForward
+                    ? BorderRadius.horizontal(
+                        left: Radius.elliptical(140, waveHeight * 0.65),
+                      )
+                    : BorderRadius.horizontal(
+                        right: Radius.elliptical(140, waveHeight * 0.65),
+                      ),
+                child: SizedBox(
+                  width: waveWidth,
+                  height: waveHeight,
+                  child: AnimatedBuilder(
+                    animation: _rippleController,
+                    builder: (context, _) {
+                      final t = _rippleController.value;
+                      return CustomPaint(
+                        painter: _YouTubeRipplePainter(
+                          progress: t,
+                          tapOrigin: localTap,
+                          isForward: isForward,
+                        ),
+                        child: Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: List.generate(3, (i) {
+                                  final order = isForward ? i : (2 - i);
+                                  final wave =
+                                      ((t * 1.4 - order * 0.22) % 1.0).abs();
+                                  final alpha = wave < 0.45
+                                      ? (100 + (wave / 0.45) * 155).round()
+                                      : (255 - ((wave - 0.45) / 0.55) * 155)
+                                          .round();
+                                  return Icon(
+                                    isForward
+                                        ? Icons.chevron_right_rounded
+                                        : Icons.chevron_left_rounded,
+                                    color: Colors.white
+                                        .withAlpha(alpha.clamp(90, 255)),
+                                    size: 30,
+                                  );
+                                }),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                '${isForward ? '+' : '-'}$secondsLabel s',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 15.5,
+                                  fontWeight: FontWeight.w700,
+                                  shadows: [
+                                    Shadow(
+                                      color: Colors.black54,
+                                      blurRadius: 6,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+            );
+          },
         ),
       ),
     );
@@ -883,33 +1011,6 @@ class _PlayerViewState extends State<PlayerView> {
           ]
         ],
       ),
-    );
-  }
-
-  Widget _buildDoubleTapControls(PlayerBloc bloc) {
-    return Row(
-      children: [
-        Expanded(
-          child: SizedBox(
-            height: double.infinity,
-            child: GestureDetector(
-              behavior: HitTestBehavior.translucent,
-              onDoubleTap: () =>
-                  bloc.add(const SeekWithDirection(isForward: false)),
-            ),
-          ),
-        ),
-        Expanded(
-          child: SizedBox(
-            height: double.infinity,
-            child: GestureDetector(
-              behavior: HitTestBehavior.translucent,
-              onDoubleTap: () =>
-                  bloc.add(const SeekWithDirection(isForward: true)),
-            ),
-          ),
-        ),
-      ],
     );
   }
 
@@ -1187,8 +1288,12 @@ class _PlayerViewState extends State<PlayerView> {
             iconSize: 38,
             color: Colors.white,
             onPressed: () {
+              _triggerRippleAt(null);
               bloc.add(const ShowControls());
-              bloc.add(const SeekWithDirection(isForward: false));
+              bloc.add(const SeekWithDirection(
+                isForward: false,
+                hideOverlay: false,
+              ));
             },
           ),
           const SizedBox(width: 34),
@@ -1207,8 +1312,12 @@ class _PlayerViewState extends State<PlayerView> {
             iconSize: 38,
             color: Colors.white,
             onPressed: () {
+              _triggerRippleAt(null);
               bloc.add(const ShowControls());
-              bloc.add(const SeekWithDirection(isForward: true));
+              bloc.add(const SeekWithDirection(
+                isForward: true,
+                hideOverlay: false,
+              ));
             },
           ),
         ],
@@ -1353,4 +1462,46 @@ class _PlayerViewState extends State<PlayerView> {
       return '$twoDigitMinutes:$twoDigitSeconds';
     }
   }
+}
+
+class _YouTubeRipplePainter extends CustomPainter {
+  final double progress;
+  final Offset? tapOrigin;
+  final bool isForward;
+
+  const _YouTubeRipplePainter({
+    required this.progress,
+    required this.tapOrigin,
+    required this.isForward,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final basePaint = Paint()
+      ..color = Colors.white.withAlpha(24)
+      ..style = PaintingStyle.fill;
+    canvas.drawRect(Offset.zero & size, basePaint);
+
+    final double t = Curves.easeOutCubic.transform(progress.clamp(0.0, 1.0));
+    final Offset center = tapOrigin ??
+        Offset(
+          isForward ? size.width * 0.55 : size.width * 0.45,
+          size.height * 0.5,
+        );
+    final double maxRadius = (size.width + size.height) * 0.55;
+    final double radius = 16.0 + maxRadius * t;
+    final int alpha = ((1.0 - t) * 72).round().clamp(0, 255);
+    if (alpha > 0) {
+      final ripplePaint = Paint()
+        ..color = Colors.white.withAlpha(alpha)
+        ..style = PaintingStyle.fill;
+      canvas.drawCircle(center, radius, ripplePaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _YouTubeRipplePainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.tapOrigin != tapOrigin ||
+      oldDelegate.isForward != isForward;
 }

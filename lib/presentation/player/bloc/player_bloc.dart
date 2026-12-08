@@ -42,9 +42,12 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
 
   Timer? _hideControlsTimer;
   Timer? _seekingTimer;
+  Timer? _seekCommitTimer;
   Timer? _debounceHideControlsTimer;
   Timer? _bufferingDebounceTimer;
   VoidCallback? _castStateListener;
+  bool _hasPendingSeek = false;
+  DateTime? _seekGuardUntil;
 
   final VideoSourceRepository _videoSourceRepository =
       getIt<VideoSourceRepository>();
@@ -186,6 +189,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     _disposeMediaKit();
     _hideControlsTimer?.cancel();
     _seekingTimer?.cancel();
+    _seekCommitTimer?.cancel();
     _debounceHideControlsTimer?.cancel();
     _bufferingDebounceTimer?.cancel();
     _castStatusSubscription?.cancel();
@@ -234,6 +238,11 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
 
     _positionSubscription = _player.stream.position.listen((position) {
       if (_isCastConnected || state.isCasting) return;
+      if (_hasPendingSeek ||
+          (_seekGuardUntil != null &&
+              DateTime.now().isBefore(_seekGuardUntil!))) {
+        return;
+      }
       _latestPosition = position;
       final sec = position.inSeconds;
       if (sec != _lastEmittedSecond) {
@@ -883,6 +892,9 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     SeekTo event,
     Emitter<PlayerState> emit,
   ) async {
+    _seekCommitTimer?.cancel();
+    _hasPendingSeek = false;
+    _seekGuardUntil = DateTime.now().add(const Duration(milliseconds: 450));
     final position = Duration(
       milliseconds: (event.position * state.duration.inMilliseconds).round(),
     );
@@ -914,47 +926,62 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
   ) async {
     final direction =
         event.isForward ? SeekDirection.forward : SeekDirection.backward;
+    final int stackedSeconds =
+        (state.isSeeking && state.seekDirection == direction)
+            ? state.seekSeconds + 10
+            : 10;
 
     int newPositionSeconds = _latestPosition.inSeconds;
     if (direction == SeekDirection.backward) {
       newPositionSeconds = max(0, newPositionSeconds - 10);
     } else {
       final maxDur = state.duration.inSeconds;
-      newPositionSeconds =
-          maxDur > 0 ? min(newPositionSeconds + 10, maxDur) : newPositionSeconds + 10;
+      newPositionSeconds = maxDur > 0
+          ? min(newPositionSeconds + 10, maxDur)
+          : newPositionSeconds + 10;
     }
 
     final newPos = Duration(seconds: newPositionSeconds);
     _latestPosition = newPos;
     _lastEmittedSecond = newPositionSeconds;
+    _hasPendingSeek = true;
+    _seekGuardUntil = DateTime.now().add(const Duration(milliseconds: 600));
 
     emit(state.copyWith(
       seekDirection: direction,
       isSeeking: true,
-      isOverlayVisible: false,
+      seekSeconds: stackedSeconds,
+      isOverlayVisible: event.hideOverlay ? false : state.isOverlayVisible,
       position: newPos,
     ));
 
     _seekingTimer?.cancel();
-    _seekingTimer = Timer(const Duration(milliseconds: 400), () {
-      add(const HideSeekingIndicator());
+    _seekingTimer = Timer(const Duration(milliseconds: 800), () {
+      if (!isClosed) add(const HideSeekingIndicator());
     });
 
-    if (state.isCasting || _isCastConnected) {
-      try {
-        await _castChannel.invokeMethod('seek', {
-          'positionMs': newPos.inMilliseconds,
-        });
-      } catch (e) {
-        debugPrint('Cast seek error: $e');
+    _seekCommitTimer?.cancel();
+    _seekCommitTimer = Timer(const Duration(milliseconds: 180), () async {
+      if (isClosed) return;
+      _hasPendingSeek = false;
+      _seekGuardUntil = DateTime.now().add(const Duration(milliseconds: 350));
+      final targetPos = _latestPosition;
+      if (state.isCasting || _isCastConnected) {
+        try {
+          await _castChannel.invokeMethod('seek', {
+            'positionMs': targetPos.inMilliseconds,
+          });
+        } catch (e) {
+          debugPrint('Cast seek error: $e');
+        }
+        _saveWatchedProgress(targetPos.inSeconds);
+        return;
       }
-      _saveWatchedProgress(newPositionSeconds);
-      return;
-    }
 
-    _player.seek(newPos);
-    _saveWatchedProgress(newPositionSeconds);
-    _updateNotification();
+      _player.seek(targetPos);
+      _saveWatchedProgress(targetPos.inSeconds);
+      _updateNotification();
+    });
   }
 
   Future<void> _onChangeVideoSource(
@@ -1007,13 +1034,18 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     HideSeekingIndicator event,
     Emitter<PlayerState> emit,
   ) async {
-    emit(state.copyWith(isSeeking: false));
+    emit(state.copyWith(isSeeking: false, seekSeconds: 0));
   }
 
   Future<void> _onUpdatePosition(
     UpdatePosition event,
     Emitter<PlayerState> emit,
   ) async {
+    if (_hasPendingSeek ||
+        (_seekGuardUntil != null &&
+            DateTime.now().isBefore(_seekGuardUntil!))) {
+      return;
+    }
     _latestPosition = event.position;
     final curSec = event.position.inSeconds;
     if (curSec > 0 && (curSec - _lastSavedSecond).abs() >= 180) {
@@ -1121,6 +1153,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     _disposeMediaKit();
     _hideControlsTimer?.cancel();
     _seekingTimer?.cancel();
+    _seekCommitTimer?.cancel();
     _debounceHideControlsTimer?.cancel();
     _bufferingDebounceTimer?.cancel();
   }

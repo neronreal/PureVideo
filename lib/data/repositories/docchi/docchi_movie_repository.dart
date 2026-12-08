@@ -1,3 +1,4 @@
+import 'package:diacritic/diacritic.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:purevideo/core/utils/supported_enum.dart';
@@ -17,8 +18,13 @@ class DocchiMovieRepository implements MovieRepository {
 
   static List<Map<String, dynamic>>? _cachedSeriesList;
   static DateTime? _cacheTime;
+  static Future<List<Map<String, dynamic>>>? _catalogInFlight;
+  static final RegExp _spaceRx = RegExp(r'\s+');
   static final Map<String, ({DateTime time, ServiceMovieDetailsModel data})>
       _detailsCache = {};
+
+  static String normalizeSearchText(String s) =>
+      removeDiacritics(s.toLowerCase()).replaceAll(_spaceRx, ' ').trim();
 
   final Dio _dio = Dio(BaseOptions(
     baseUrl: _apiBase,
@@ -34,20 +40,40 @@ class DocchiMovieRepository implements MovieRepository {
         now.difference(_cacheTime!).inMinutes < 20) {
       return _cachedSeriesList!;
     }
-    final resp = await dio.get('/series/list');
-    if (resp.data is List) {
-      final list = (resp.data as List)
-          .whereType<Map>()
-          .map((e) => Map<String, dynamic>.from(e))
-          .where((e) =>
-              e['adult_content']?.toString().toLowerCase() != 'true' &&
-              (e['slug']?.toString().trim().isNotEmpty ?? false))
-          .toList();
-      _cachedSeriesList = list;
-      _cacheTime = now;
-      return list;
+    if (_catalogInFlight != null) {
+      return _catalogInFlight!;
     }
-    return const [];
+    final fut = () async {
+      try {
+        final resp = await dio.get('/series/list');
+        if (resp.data is List) {
+          final list = <Map<String, dynamic>>[];
+          for (final raw in resp.data as List) {
+            if (raw is! Map) continue;
+            if (raw['adult_content']?.toString().toLowerCase() == 'true') {
+              continue;
+            }
+            final slug = (raw['slug'] ?? '').toString().trim();
+            if (slug.isEmpty) continue;
+            final map = Map<String, dynamic>.from(raw);
+            final tMain = (map['title'] ?? '').toString().trim();
+            final tEn = (map['title_en'] ?? '').toString().trim();
+            map['_normMain'] = normalizeSearchText(tMain);
+            map['_normEn'] = normalizeSearchText(tEn);
+            map['_norm'] = normalizeSearchText('$tEn $tMain');
+            list.add(map);
+          }
+          _cachedSeriesList = list;
+          _cacheTime = DateTime.now();
+          return list;
+        }
+        return const <Map<String, dynamic>>[];
+      } finally {
+        _catalogInFlight = null;
+      }
+    }();
+    _catalogInFlight = fut;
+    return fut;
   }
 
   static String _pickDisplayTitle(Map item) {

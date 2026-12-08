@@ -1875,27 +1875,6 @@ class _HomeScreenState extends State<HomeScreen> {
                                 ),
                               ),
                             ),
-                            const Spacer(),
-                            InkWell(
-                              onTap: () => setState(() => _heroSeed++),
-                              customBorder: const CircleBorder(),
-                              child: Container(
-                                width: 38,
-                                height: 38,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: Colors.black.withAlpha(140),
-                                  border: Border.all(
-                                    color: Colors.white.withAlpha(42),
-                                  ),
-                                ),
-                                child: const Icon(
-                                  Icons.chevron_right_rounded,
-                                  color: Colors.white,
-                                  size: 22,
-                                ),
-                              ),
-                            ),
                           ],
                         ),
                       ],

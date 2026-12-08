@@ -37,6 +37,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
   late StreamSubscription<bool> _bufferingSubscription;
   late StreamSubscription<Tracks> _tracksSubscription;
   late StreamSubscription<String> _errorSubscription;
+  late StreamSubscription<bool> _completedSubscription;
   StreamSubscription<MediaStatus>? _castStatusSubscription;
 
   Timer? _hideControlsTimer;
@@ -112,14 +113,47 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
           _movie!.seasons != null &&
           _seasonIndex! < _movie!.seasons!.length &&
           _episodeIndex! < _movie!.seasons![_seasonIndex!].episodes.length) {
+        final seasons = _movie!.seasons!;
+        final currentSeason = seasons[_seasonIndex!];
+        final currentEp = currentSeason.episodes[_episodeIndex!];
+        SeasonModel? nextSeason;
+        EpisodeModel? nextEp;
+        if (notify &&
+            durSec != null &&
+            durSec > 120 &&
+            sec > 0 &&
+            (durSec - sec) <= 120) {
+          if (_episodeIndex! + 1 < currentSeason.episodes.length) {
+            nextSeason = currentSeason;
+            nextEp = currentSeason.episodes[_episodeIndex! + 1];
+          } else if (_seasonIndex! + 1 < seasons.length &&
+              seasons[_seasonIndex! + 1].episodes.isNotEmpty) {
+            nextSeason = seasons[_seasonIndex! + 1];
+            nextEp = nextSeason.episodes.first;
+          }
+        }
+
         watchedService.watchEpisode(
           _movie!,
-          _movie!.seasons![_seasonIndex!],
-          _movie!.seasons![_seasonIndex!].episodes[_episodeIndex!],
+          currentSeason,
+          currentEp,
           sec,
           totalDuration: durSec,
-          notify: notify,
+          notify: nextEp == null ? notify : false,
         );
+
+        if (nextSeason != null && nextEp != null) {
+          watchedService.watchEpisode(
+            _movie!,
+            nextSeason,
+            nextEp,
+            0,
+            preserveZero: true,
+            watchedAtOverride:
+                DateTime.now().add(const Duration(milliseconds: 5)),
+            notify: true,
+          );
+        }
       } else {
         watchedService.watchMovie(
           _movie!,
@@ -256,6 +290,17 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
         }
       }
     });
+
+    _completedSubscription = _player.stream.completed.listen((completed) {
+      if (!completed || _isCastConnected || state.isCasting) return;
+      final durSec = _lastKnownDurationSeconds > 0
+          ? _lastKnownDurationSeconds
+          : state.duration.inSeconds;
+      if (durSec > 0) {
+        _latestPosition = Duration(seconds: durSec);
+        _saveWatchedProgress(durSec, true);
+      }
+    });
   }
 
   void _disposeMediaKit() {
@@ -276,6 +321,9 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     } catch (_) {}
     try {
       _errorSubscription.cancel();
+    } catch (_) {}
+    try {
+      _completedSubscription.cancel();
     } catch (_) {}
     try {
       _player.dispose();

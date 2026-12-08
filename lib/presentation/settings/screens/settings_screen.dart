@@ -76,7 +76,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ),
                   SettingsItem(
-                    icon: Icons.high_quality_outlined,
+                    icon: Icons.hd_outlined,
                     title: 'Niska jakość wideo',
                     subtitle: _settingsService.showLowQualitySources
                         ? 'Włączone • pokazuje też linki 360p i 480p'

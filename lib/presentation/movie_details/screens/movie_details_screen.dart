@@ -11,6 +11,7 @@ import 'package:purevideo/core/utils/supported_enum.dart';
 import 'package:purevideo/data/models/filmweb_model.dart';
 import 'package:purevideo/data/models/link_model.dart';
 import 'package:purevideo/data/models/movie_model.dart';
+import 'package:purevideo/data/models/watched_model.dart';
 import 'package:purevideo/data/repositories/movie_repository.dart';
 import 'package:purevideo/data/repositories/video_source_repository.dart';
 import 'package:purevideo/core/utils/device_utils.dart';
@@ -61,6 +62,8 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
   final WatchedService _watchedService = getIt<WatchedService>();
   final SettingsService _settingsService = getIt<SettingsService>();
   StreamSubscription? _watchedSubscription;
+  final Map<int, int> _selectedChunkBySeason = {};
+  bool _didAutoSelectChunk = false;
 
   @override
   void initState() {
@@ -873,10 +876,7 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
           .toList(),
     );
 
-    final width = MediaQuery.sizeOf(context).width;
     final bool isWide = DeviceUtils.isWideLayout(context);
-    final int crossAxisCount =
-        width > 1100 ? 6 : (width > 760 ? 5 : (width > 560 ? 4 : 3));
 
     return Scaffold(
       backgroundColor: Colors.black,
@@ -1506,63 +1506,8 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
                 ),
               ],
               if (state.isSeries && state.seasons.isNotEmpty)
-                SliverPadding(
-                  padding: EdgeInsets.symmetric(
-                      horizontal: isWide ? 24 : 16, vertical: 16),
-                  sliver: SliverToBoxAdapter(
-                    child: _buildSeriesSection(context, state),
-                  ),
-                ),
-              if (similar.isNotEmpty) ...[
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(
-                        isWide ? 24 : 16, 18, isWide ? 24 : 16, 10),
-                    child: const Text(
-                      'Podobne tytuły',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                ),
-                SliverPadding(
-                  padding: EdgeInsets.fromLTRB(
-                      isWide ? 24 : 16, 0, isWide ? 24 : 16, 28),
-                  sliver: SliverGrid(
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: crossAxisCount,
-                      childAspectRatio: 0.67,
-                      crossAxisSpacing: 10,
-                      mainAxisSpacing: 10,
-                    ),
-                    delegate: SliverChildBuilderDelegate(
-                      (context, index) {
-                        final sim = similar[index];
-                        return TvFocusable(
-                          borderRadius: BorderRadius.circular(6),
-                          onTap: () => context.pushReplacementNamed(
-                            'movie_details_plain',
-                            extra: sim,
-                          ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(6),
-                            child: PosterImage(
-                              url: sim.imageUrl,
-                              headers: sim.imageHeaders,
-                              fallbacks: sim.fallbackPosterCandidates,
-                              title: sim.title,
-                            ),
-                          ),
-                        );
-                      },
-                      childCount: similar.length,
-                    ),
-                  ),
-                ),
-              ],
+                ..._buildSeriesSlivers(context, state, isWide),
+              const SliverToBoxAdapter(child: SizedBox(height: 24)),
             ],
           );
         },
@@ -1636,7 +1581,7 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
         foregroundColor: WidgetStatePropertyAll(
           noSources ? Colors.white54 : Colors.black,
         ),
-        overlayColor: WidgetStatePropertyAll(_kNetflixRed.withAlpha(45)),
+        overlayColor: WidgetStatePropertyAll(Colors.black.withAlpha(24)),
         padding: const WidgetStatePropertyAll(
             EdgeInsets.symmetric(vertical: 12, horizontal: 16)),
         minimumSize: const WidgetStatePropertyAll(Size(double.infinity, 0)),
@@ -1674,168 +1619,326 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
     }
   }
 
-  Widget _buildSeriesSection(BuildContext context, MovieDetailsState state) {
-    final bloc = context.read<MovieDetailsBloc>();
+  List<Widget> _buildSeriesSlivers(
+    BuildContext context,
+    MovieDetailsState state,
+    bool isWide,
+  ) {
+    final slices = _buildEpisodeSlices(state.seasons);
+    final activeSliceIdx = _resolveActiveSliceIndex(state, slices);
+    final activeSlice = slices[activeSliceIdx];
+    final sliceEps = state.seasons[activeSlice.seasonIndex].episodes;
+    final sliceCount = activeSlice.endIndex - activeSlice.startIndex;
+    final watchedByUrl = _buildWatchedMap(state.watched);
+    final horizontalPad = isWide ? 24.0 : 16.0;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            const Text(
-              'Odcinki',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            if (state.seasons.length > 1)
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF262626),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton<int>(
-                    value: state.selectedSeasonIndex,
-                    isDense: true,
-                    dropdownColor: const Color(0xFF262626),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w600,
-                    ),
-                    items: state.seasons.asMap().entries.map((entry) {
-                      return DropdownMenuItem<int>(
-                        value: entry.key,
-                        child: Text('Sezon ${entry.value.number}'),
-                      );
-                    }).toList(),
-                    onChanged: (value) {
-                      if (value != null) {
-                        bloc.add(SelectSeason(seasonIndex: value));
-                      }
-                    },
-                  ),
-                ),
-              )
-            else if (state.seasons.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(right: 12.0),
-                child: Text(
-                  'Sezon ${state.seasons.first.number}',
-                  style: const TextStyle(
-                    color: Colors.white70,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-          ],
+    return [
+      SliverPadding(
+        padding: EdgeInsets.fromLTRB(horizontalPad, 16, horizontalPad, 8),
+        sliver: SliverToBoxAdapter(
+          child: _buildSeriesHeader(context, state, slices, activeSliceIdx),
         ),
-        const SizedBox(height: 8),
-        ListView.separated(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: state.episodes.length,
-          separatorBuilder: (_, __) => const Divider(
-            height: 1,
-            color: Colors.white12,
-          ),
-          itemBuilder: (context, index) {
-            final episode = state.episodes[index];
-            final watchedEp =
-                _watchedService.getByEpisode(state.movie!, episode);
-            final bool isWatched = watchedEp != null && watchedEp.watchedTime > 0;
-
-            return ListTile(
-              focusColor: Colors.white.withAlpha(32),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
-              ),
-              contentPadding: const EdgeInsets.symmetric(
-                vertical: 4,
-                horizontal: 8,
-              ),
-              leading: Container(
-                width: 38,
-                height: 38,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: isWatched
-                      ? _kNetflixRed.withAlpha(50)
-                      : const Color(0xFF262626),
-                  borderRadius: BorderRadius.circular(6),
-                  border: isWatched
-                      ? Border.all(color: _kNetflixRed, width: 1.2)
-                      : null,
-                ),
-                child: Text(
-                  episode.number.toString(),
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-              title: Text(
-                episode.title,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              subtitle: isWatched
-                  ? Text(
-                      'Oglądano • ${(watchedEp.watchedTime ~/ 60)} min',
-                      style: const TextStyle(
-                        color: _kNetflixRed,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    )
-                  : null,
-              trailing: Row(
+      ),
+      SliverPadding(
+        padding: EdgeInsets.symmetric(horizontal: horizontalPad),
+        sliver: SliverList(
+          delegate: SliverChildBuilderDelegate(
+            (context, localIndex) {
+              final realIndex = activeSlice.startIndex + localIndex;
+              final episode = sliceEps[realIndex];
+              final watchedEp = watchedByUrl[episode.url];
+              return Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  IconButton(
-                    focusColor: _kNetflixRed.withAlpha(80),
-                    tooltip: 'Wybierz link / serwer',
-                    icon: const Icon(
-                      Icons.dns_rounded,
-                      color: Colors.white70,
-                      size: 21,
-                    ),
-                    onPressed: () =>
-                        _showEpisodeLinksBottomSheet(context, state, index),
-                  ),
-                  const Icon(
-                    Icons.play_circle_outline,
-                    color: Colors.white,
-                    size: 26,
+                  if (localIndex > 0)
+                    const Divider(height: 1, color: Colors.white12),
+                  _buildEpisodeTile(
+                    context,
+                    state,
+                    episode,
+                    realIndex,
+                    watchedEp,
                   ),
                 ],
-              ),
-              onTap: () {
-                context.pushNamed(
-                  'player',
-                  extra: state.movie!,
-                  queryParameters: {
-                    'season': state.selectedSeasonIndex.toString(),
-                    'episode': index.toString(),
-                  },
-                );
-              },
-            );
-          },
+              );
+            },
+            childCount: sliceCount,
+          ),
         ),
+      ),
+    ];
+  }
+
+  List<_EpisodeSlice> _buildEpisodeSlices(List<SeasonModel> seasons) {
+    final slices = <_EpisodeSlice>[];
+    for (var sIdx = 0; sIdx < seasons.length; sIdx++) {
+      final season = seasons[sIdx];
+      final eps = season.episodes;
+      if (eps.length <= _kEpisodesPerChunk) {
+        slices.add(_EpisodeSlice(
+          seasonIndex: sIdx,
+          seasonNumber: season.number,
+          chunkIndex: 0,
+          startIndex: 0,
+          endIndex: eps.length,
+          label: 'Sezon ${season.number}',
+        ));
+      } else {
+        var chunkIdx = 0;
+        for (var start = 0; start < eps.length; start += _kEpisodesPerChunk) {
+          final end = (start + _kEpisodesPerChunk) < eps.length
+              ? (start + _kEpisodesPerChunk)
+              : eps.length;
+          final firstNum = eps[start].number;
+          final lastNum = eps[end - 1].number;
+          slices.add(_EpisodeSlice(
+            seasonIndex: sIdx,
+            seasonNumber: season.number,
+            chunkIndex: chunkIdx++,
+            startIndex: start,
+            endIndex: end,
+            label: 'Sezon ${season.number} ($firstNum-$lastNum)',
+          ));
+        }
+      }
+    }
+    return slices;
+  }
+
+  int _resolveActiveSliceIndex(
+    MovieDetailsState state,
+    List<_EpisodeSlice> slices,
+  ) {
+    if (!_didAutoSelectChunk && state.isLoaded && slices.isNotEmpty) {
+      _didAutoSelectChunk = true;
+      final lastWatched = state.watched?.lastWatchedEpisode;
+      if (lastWatched != null &&
+          lastWatched.season.number == state.currentSeason?.number) {
+        final targetEpNum = lastWatched.watchedEpisode.episode.number;
+        final seasonEps = state.episodes;
+        for (var i = 0; i < slices.length; i++) {
+          final s = slices[i];
+          if (s.seasonIndex != state.selectedSeasonIndex) continue;
+          for (var epIdx = s.startIndex; epIdx < s.endIndex; epIdx++) {
+            if (seasonEps[epIdx].number == targetEpNum) {
+              _selectedChunkBySeason[state.selectedSeasonIndex] = s.chunkIndex;
+              return i;
+            }
+          }
+        }
+      }
+    }
+
+    final wantedChunk = _selectedChunkBySeason[state.selectedSeasonIndex] ?? 0;
+    for (var i = 0; i < slices.length; i++) {
+      if (slices[i].seasonIndex == state.selectedSeasonIndex &&
+          slices[i].chunkIndex == wantedChunk) {
+        return i;
+      }
+    }
+    for (var i = 0; i < slices.length; i++) {
+      if (slices[i].seasonIndex == state.selectedSeasonIndex) return i;
+    }
+    return 0;
+  }
+
+  Map<String, WatchedEpisodeModel> _buildWatchedMap(
+      WatchedMovieModel? watched) {
+    if (watched?.episodes == null || watched!.episodes!.isEmpty) {
+      return const {};
+    }
+    final map = <String, WatchedEpisodeModel>{};
+    for (final entry in watched.episodes!) {
+      map[entry.watchedEpisode.episode.url] = entry.watchedEpisode;
+    }
+    return map;
+  }
+
+  Widget _buildSeriesHeader(
+    BuildContext context,
+    MovieDetailsState state,
+    List<_EpisodeSlice> slices,
+    int activeSliceIdx,
+  ) {
+    final bloc = context.read<MovieDetailsBloc>();
+
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        const Text(
+          'Odcinki',
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 18,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        if (slices.length > 1)
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 4,
+            ),
+            decoration: BoxDecoration(
+              color: const Color(0xFF262626),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<int>(
+                value: activeSliceIdx,
+                isDense: true,
+                dropdownColor: const Color(0xFF262626),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                ),
+                items: slices.asMap().entries.map((entry) {
+                  return DropdownMenuItem<int>(
+                    value: entry.key,
+                    child: Text(entry.value.label),
+                  );
+                }).toList(),
+                onChanged: (value) {
+                  if (value == null || value < 0 || value >= slices.length) {
+                    return;
+                  }
+                  final chosen = slices[value];
+                  setState(() {
+                    _selectedChunkBySeason[chosen.seasonIndex] =
+                        chosen.chunkIndex;
+                    _didAutoSelectChunk = true;
+                  });
+                  if (chosen.seasonIndex != state.selectedSeasonIndex) {
+                    bloc.add(SelectSeason(seasonIndex: chosen.seasonIndex));
+                  }
+                },
+              ),
+            ),
+          )
+        else if (slices.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(right: 12.0),
+            child: Text(
+              slices.first.label,
+              style: const TextStyle(
+                color: Colors.white70,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
       ],
     );
   }
+
+  Widget _buildEpisodeTile(
+    BuildContext context,
+    MovieDetailsState state,
+    EpisodeModel episode,
+    int index,
+    WatchedEpisodeModel? watchedEp,
+  ) {
+    final bool isWatched = watchedEp != null && watchedEp.watchedTime > 0;
+
+    return ListTile(
+      focusColor: Colors.white.withAlpha(32),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(8),
+      ),
+      contentPadding: const EdgeInsets.symmetric(
+        vertical: 4,
+        horizontal: 8,
+      ),
+      leading: Container(
+        width: 38,
+        height: 38,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: isWatched
+              ? _kNetflixRed.withAlpha(50)
+              : const Color(0xFF262626),
+          borderRadius: BorderRadius.circular(6),
+          border: isWatched
+              ? Border.all(color: _kNetflixRed, width: 1.2)
+              : null,
+        ),
+        child: Text(
+          episode.number.toString(),
+          style: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ),
+      title: Text(
+        episode.title,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 14.5,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      subtitle: isWatched
+          ? Text(
+              'Oglądano • ${(watchedEp.watchedTime ~/ 60)} min',
+              style: const TextStyle(
+                color: _kNetflixRed,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+              ),
+            )
+          : null,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            focusColor: _kNetflixRed.withAlpha(80),
+            tooltip: 'Wybierz link / serwer',
+            icon: const Icon(
+              Icons.dns_rounded,
+              color: Colors.white70,
+              size: 21,
+            ),
+            onPressed: () =>
+                _showEpisodeLinksBottomSheet(context, state, index),
+          ),
+          const Icon(
+            Icons.play_circle_outline,
+            color: Colors.white,
+            size: 26,
+          ),
+        ],
+      ),
+      onTap: () {
+        context.pushNamed(
+          'player',
+          extra: state.movie!,
+          queryParameters: {
+            'season': state.selectedSeasonIndex.toString(),
+            'episode': index.toString(),
+          },
+        );
+      },
+    );
+  }
+}
+
+const int _kEpisodesPerChunk = 100;
+
+class _EpisodeSlice {
+  final int seasonIndex;
+  final int seasonNumber;
+  final int chunkIndex;
+  final int startIndex;
+  final int endIndex;
+  final String label;
+
+  const _EpisodeSlice({
+    required this.seasonIndex,
+    required this.seasonNumber,
+    required this.chunkIndex,
+    required this.startIndex,
+    required this.endIndex,
+    required this.label,
+  });
 }

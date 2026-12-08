@@ -320,6 +320,8 @@ class WatchedService {
     EpisodeModel episode,
     int watchedTime, {
     int? totalDuration,
+    bool preserveZero = false,
+    DateTime? watchedAtOverride,
     bool notify = true,
   }) {
     try {
@@ -351,9 +353,16 @@ class WatchedService {
 
       final existing = getByMovie(cleanMovie);
       final prevEp = existing?.getEpisodeByUrl(cleanEpisode.url);
-      final effectiveTime = watchedTime > 0
-          ? watchedTime
-          : max(prevEp?.watchedTime ?? 0, 60);
+      final int effectiveTime;
+      if (watchedTime > 0) {
+        effectiveTime = watchedTime;
+      } else if (preserveZero) {
+        effectiveTime = (prevEp != null && prevEp.watchedTime > 0)
+            ? prevEp.watchedTime
+            : 0;
+      } else {
+        effectiveTime = max(prevEp?.watchedTime ?? 0, 60);
+      }
 
       final existingEpisodes = <WatchedSeasonEpisode>[
         ...(existing?.episodes ?? const <WatchedSeasonEpisode>[]),
@@ -362,10 +371,11 @@ class WatchedService {
           (e.season.number == cleanSeason.number &&
               e.watchedEpisode.episode.number == cleanEpisode.number));
 
+      final savedAt = watchedAtOverride ?? DateTime.now();
       final watchedEpisode = WatchedEpisodeModel(
         episode: cleanEpisode,
         watchedTime: effectiveTime,
-        watchedAt: DateTime.now(),
+        watchedAt: savedAt,
       );
 
       existingEpisodes.add(
@@ -378,7 +388,7 @@ class WatchedService {
       final watchedMovie = WatchedMovieModel(
         movie: cleanMovie,
         watchedTime: effectiveTime,
-        watchedAt: DateTime.now(),
+        watchedAt: savedAt,
         episodes: existingEpisodes,
       );
 

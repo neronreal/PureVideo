@@ -17,6 +17,8 @@ class DocchiMovieRepository implements MovieRepository {
 
   static List<Map<String, dynamic>>? _cachedSeriesList;
   static DateTime? _cacheTime;
+  static final Map<String, ({DateTime time, ServiceMovieDetailsModel data})>
+      _detailsCache = {};
 
   final Dio _dio = Dio(BaseOptions(
     baseUrl: _apiBase,
@@ -214,23 +216,25 @@ class DocchiMovieRepository implements MovieRepository {
 
   @override
   Future<ServiceMovieDetailsModel> getMovieDetails(String url) async {
+    final cached = _detailsCache[url];
+    if (cached != null &&
+        DateTime.now().difference(cached.time).inMinutes < 10) {
+      return cached.data;
+    }
+
     final isExplicitMovie = url.contains('/docchi/movie/');
     final slug = url.split('/').where((e) => e.isNotEmpty).last;
 
-    final seriesFuture =
-        _dio.get('/series/find/$slug').then((r) => r.data).catchError((_) => null);
-    final countFuture = _dio
-        .get('/episodes/count/$slug')
+    final seriesData = await _dio
+        .get('/series/find/$slug')
         .then((r) => r.data)
         .catchError((_) => null);
-
-    final seriesData = await seriesFuture;
-    final countData = await countFuture;
 
     String title = slug.replaceAll('-', ' ');
     String description = '';
     String imageUrl = '';
     int totalEpisodes = 0;
+    int seasonYear = 0;
     String seriesType = '';
 
     if (seriesData is Map) {
@@ -239,21 +243,38 @@ class DocchiMovieRepository implements MovieRepository {
       imageUrl = _normalizeCover(seriesData['cover']);
       totalEpisodes =
           int.tryParse((seriesData['episodes'] ?? '').toString()) ?? 0;
+      seasonYear =
+          int.tryParse((seriesData['season_year'] ?? '').toString()) ?? 0;
       seriesType = (seriesData['series_type'] ?? '').toString().toUpperCase();
     }
 
+    final isSingleMovie =
+        (isExplicitMovie || seriesType == 'MOVIE') && totalEpisodes <= 1;
+    final skipSlowCount = isSingleMovie ||
+        totalEpisodes > 30 ||
+        (totalEpisodes > 0 &&
+            seasonYear > 0 &&
+            seasonYear <= DateTime.now().year - 2);
+
     final availableEps = <int>[];
-    if (countData is List) {
-      for (final e in countData) {
-        if (e is Map) {
-          final num = int.tryParse(
-              (e['anime_episode_number'] ?? '').toString());
-          if (num != null && num > 0 && !availableEps.contains(num)) {
-            availableEps.add(num);
+    if (!skipSlowCount) {
+      final countData = await _dio
+          .get('/episodes/count/$slug')
+          .then((r) => r.data)
+          .catchError((_) => null);
+      if (countData is List) {
+        final seenEps = <int>{};
+        for (final e in countData) {
+          if (e is Map) {
+            final num = int.tryParse(
+                (e['anime_episode_number'] ?? '').toString());
+            if (num != null && num > 0 && seenEps.add(num)) {
+              availableEps.add(num);
+            }
           }
         }
+        availableEps.sort();
       }
-      availableEps.sort();
     }
 
     if (availableEps.isEmpty && totalEpisodes > 0) {
@@ -268,6 +289,7 @@ class DocchiMovieRepository implements MovieRepository {
     final treatAsMovie =
         (isExplicitMovie || seriesType == 'MOVIE') && availableEps.length <= 1;
 
+    late final ServiceMovieDetailsModel result;
     if (treatAsMovie) {
       final epNum = availableEps.first;
       List<HostLink> links = const [];
@@ -277,7 +299,7 @@ class DocchiMovieRepository implements MovieRepository {
       } catch (e) {
         debugPrint('Docchi movie hosts error ($slug): $e');
       }
-      return ServiceMovieDetailsModel(
+      result = ServiceMovieDetailsModel(
         service: SupportedService.docchi,
         url: url,
         title: title,
@@ -286,27 +308,33 @@ class DocchiMovieRepository implements MovieRepository {
         isSeries: false,
         videoUrls: links,
       );
+    } else {
+      final seasonNumber = _extractSeasonNumber(seriesData, slug);
+      final episodes = availableEps
+          .map((epNum) => EpisodeModel(
+                number: epNum,
+                title: 'Odcinek $epNum',
+                url: '/docchi/ep/$slug/$epNum',
+                videoUrls: const [],
+              ))
+          .toList();
+
+      result = ServiceMovieDetailsModel(
+        service: SupportedService.docchi,
+        url: url,
+        title: title,
+        description: description,
+        imageUrl: imageUrl,
+        isSeries: true,
+        seasons: [SeasonModel(number: seasonNumber, episodes: episodes)],
+      );
     }
 
-    final seasonNumber = _extractSeasonNumber(seriesData, slug);
-    final episodes = availableEps
-        .map((epNum) => EpisodeModel(
-              number: epNum,
-              title: 'Odcinek $epNum',
-              url: '/docchi/ep/$slug/$epNum',
-              videoUrls: const [],
-            ))
-        .toList();
-
-    return ServiceMovieDetailsModel(
-      service: SupportedService.docchi,
-      url: url,
-      title: title,
-      description: description,
-      imageUrl: imageUrl,
-      isSeries: true,
-      seasons: [SeasonModel(number: seasonNumber, episodes: episodes)],
-    );
+    if (_detailsCache.length >= 50) {
+      _detailsCache.remove(_detailsCache.keys.first);
+    }
+    _detailsCache[url] = (time: DateTime.now(), data: result);
+    return result;
   }
 
   static int _extractSeasonNumber(dynamic seriesData, String slug) {

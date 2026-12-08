@@ -1507,7 +1507,11 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
               ],
               if (state.isSeries && state.seasons.isNotEmpty)
                 ..._buildSeriesSlivers(context, state, isWide),
-              const SliverToBoxAdapter(child: SizedBox(height: 24)),
+              SliverToBoxAdapter(
+                child: SizedBox(
+                  height: MediaQuery.paddingOf(context).bottom + 24,
+                ),
+              ),
             ],
           );
         },

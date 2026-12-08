@@ -60,6 +60,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
   int? _initialSourceIndex;
   int _lastSavedSecond = -1;
   int _lastEmittedSecond = -1;
+  int _lastKnownDurationSeconds = 0;
   Duration _latestPosition = Duration.zero;
   bool _localMediaOpened = false;
   int _openGeneration = 0;
@@ -102,6 +103,9 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     if (_movie == null) return;
     try {
       final sec = overrideSeconds ?? _latestPosition.inSeconds;
+      final durSec = _lastKnownDurationSeconds > 0
+          ? _lastKnownDurationSeconds
+          : (state.duration.inSeconds > 0 ? state.duration.inSeconds : null);
       if (_movie!.isSeries &&
           _seasonIndex != null &&
           _episodeIndex != null &&
@@ -113,10 +117,16 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
           _movie!.seasons![_seasonIndex!],
           _movie!.seasons![_seasonIndex!].episodes[_episodeIndex!],
           sec,
+          totalDuration: durSec,
           notify: notify,
         );
       } else {
-        watchedService.watchMovie(_movie!, sec, notify: notify);
+        watchedService.watchMovie(
+          _movie!,
+          sec,
+          totalDuration: durSec,
+          notify: notify,
+        );
       }
     } catch (e) {
       debugPrint('Error saving watched progress: $e');
@@ -666,6 +676,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
         watchedPosition = watchedMovie?.watchedTime;
       }
 
+      _lastKnownDurationSeconds = 0;
       if (watchedPosition != null && watchedPosition > 0) {
         _latestPosition = Duration(seconds: watchedPosition);
       }
@@ -973,6 +984,11 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     emit(state.copyWith(duration: event.duration));
     if (event.duration.inSeconds == 0) {
       return;
+    }
+    final bool durationJustDiscovered = _lastKnownDurationSeconds == 0;
+    _lastKnownDurationSeconds = event.duration.inSeconds;
+    if (durationJustDiscovered) {
+      _saveWatchedProgress(null, false);
     }
 
     if (!_mediaItemAdded && _movie != null) {

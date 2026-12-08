@@ -160,44 +160,58 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
     );
   }
 
+  bool _hasNoSources(MovieDetailsState state) {
+    final movie = state.movie;
+    if (movie == null || !state.isLoaded) return false;
+    return movie.isSeries
+        ? state.episodes.isEmpty
+        : (movie.directUrls == null || movie.directUrls!.isEmpty);
+  }
+
   void _openPlayer(
     BuildContext context,
     MovieDetailsState state, {
     int? sourceIndex,
   }) {
     final movie = state.movie!;
-    if (!state.isLoaded) return;
+    if (!state.isLoaded || _hasNoSources(state)) return;
     if (movie.isSeries) {
       int epIdx = 0;
-      final lastWatchedEpNum =
-          state.watched?.lastWatchedEpisode?.watchedEpisode.episode.number;
-      if (lastWatchedEpNum != null &&
+      final lastWatched = state.watched?.lastWatchedEpisode;
+      final lastWatchedEpNum = lastWatched?.watchedEpisode.episode.number;
+      final sameSeason = lastWatched == null ||
+          state.currentSeason == null ||
+          lastWatched.season.number == state.currentSeason!.number;
+      if (sameSeason &&
+          lastWatchedEpNum != null &&
           state.episodes.isNotEmpty) {
         final found =
             state.episodes.indexWhere((e) => e.number == lastWatchedEpNum);
         if (found >= 0) epIdx = found;
       }
+      if (sourceIndex == null) {
+        _showEpisodeLinksBottomSheet(context, state, epIdx);
+        return;
+      }
       final qp = <String, String>{
         'season': state.selectedSeasonIndex.toString(),
         'episode': epIdx.toString(),
+        'source': sourceIndex.toString(),
       };
-      if (sourceIndex != null) {
-        qp['source'] = sourceIndex.toString();
-      }
       context.pushNamed(
         'player',
         extra: movie,
         queryParameters: qp,
       );
     } else {
-      final qp = <String, String>{};
-      if (sourceIndex != null) {
-        qp['source'] = sourceIndex.toString();
+      if (sourceIndex == null) {
+        _showMovieLinksBottomSheet(context, state);
+        return;
       }
       context.pushNamed(
         'player',
         extra: movie,
-        queryParameters: qp,
+        queryParameters: {'source': sourceIndex.toString()},
       );
     }
   }
@@ -843,9 +857,9 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
     final int watchedSec = lastEp != null
         ? lastEp.watchedEpisode.watchedTime
         : (watched?.watchedTime ?? 0);
-    final int denom = movie.isSeries ? 2700 : 5700;
+    final int denom = _watchedService.getProgressDenom(movie, watched);
     final double progress =
-        watchedSec > 0 ? (watchedSec / denom).clamp(0.05, 0.96) : 0.0;
+        watchedSec > 0 ? (watchedSec / denom).clamp(0.05, 0.99) : 0.0;
 
     final allMerged = getIt<MergeService>().getMovies;
     final similar = allMerged
@@ -1223,26 +1237,41 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
                               ),
                             ),
                             Center(
-                              child: TvFocusable(
-                                borderRadius: BorderRadius.circular(32),
-                                onTap: () => _openPlayer(context, state),
-                                child: Container(
-                                  width: 62,
-                                  height: 62,
-                                  decoration: BoxDecoration(
-                                    color: Colors.black.withAlpha(150),
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                        color: _kNetflixRed, width: 2.2),
-                                  ),
-                                  child: Icon(
-                                    state.isLoaded
-                                        ? Icons.play_arrow
-                                        : Icons.hourglass_top,
-                                    color: Colors.white,
-                                    size: 36,
-                                  ),
-                                ),
+                              child: Builder(
+                                builder: (context) {
+                                  final noSources = _hasNoSources(state);
+                                  return TvFocusable(
+                                    borderRadius: BorderRadius.circular(32),
+                                    onTap: noSources
+                                        ? null
+                                        : () => _openPlayer(context, state),
+                                    child: Container(
+                                      width: 62,
+                                      height: 62,
+                                      decoration: BoxDecoration(
+                                        color: Colors.black.withAlpha(150),
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color: noSources
+                                              ? Colors.white24
+                                              : _kNetflixRed,
+                                          width: 2.2,
+                                        ),
+                                      ),
+                                      child: Icon(
+                                        !state.isLoaded
+                                            ? Icons.hourglass_top
+                                            : (noSources
+                                                ? Icons.play_disabled_rounded
+                                                : Icons.play_arrow),
+                                        color: noSources
+                                            ? Colors.white38
+                                            : Colors.white,
+                                        size: 36,
+                                      ),
+                                    ),
+                                  );
+                                },
                               ),
                             ),
                           ],
@@ -1572,30 +1601,41 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
     MovieDetailsState state, {
     bool autofocus = false,
   }) {
+    final noSources = _hasNoSources(state);
     return ElevatedButton.icon(
       autofocus: autofocus,
-      onPressed: () => _openPlayer(context, state),
-      icon: state.isLoaded
-          ? const Icon(Icons.play_arrow, color: Colors.black, size: 26)
-          : const SizedBox(
+      onPressed: noSources ? null : () => _openPlayer(context, state),
+      icon: !state.isLoaded
+          ? const SizedBox(
               width: 18,
               height: 18,
               child: CircularProgressIndicator(
                 strokeWidth: 2.2,
                 color: Colors.black,
               ),
+            )
+          : Icon(
+              noSources ? Icons.play_disabled_rounded : Icons.play_arrow,
+              color: noSources ? Colors.white54 : Colors.black,
+              size: noSources ? 22 : 26,
             ),
       label: Text(
-        state.isLoaded ? watchedText(state) : 'Wczytywanie źródeł...',
-        style: const TextStyle(
-          color: Colors.black,
+        !state.isLoaded
+            ? 'Wczytywanie źródeł...'
+            : (noSources ? 'Brak dostępnych źródeł' : watchedText(state)),
+        style: TextStyle(
+          color: noSources ? Colors.white54 : Colors.black,
           fontWeight: FontWeight.w800,
           fontSize: 15.5,
         ),
       ),
       style: ButtonStyle(
-        backgroundColor: const WidgetStatePropertyAll(Colors.white),
-        foregroundColor: const WidgetStatePropertyAll(Colors.black),
+        backgroundColor: WidgetStatePropertyAll(
+          noSources ? const Color(0xFF3A3A3A) : Colors.white,
+        ),
+        foregroundColor: WidgetStatePropertyAll(
+          noSources ? Colors.white54 : Colors.black,
+        ),
         overlayColor: WidgetStatePropertyAll(_kNetflixRed.withAlpha(45)),
         padding: const WidgetStatePropertyAll(
             EdgeInsets.symmetric(vertical: 12, horizontal: 16)),

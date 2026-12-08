@@ -9,6 +9,7 @@ import 'package:purevideo/data/models/watched_model.dart';
 
 class WatchedService {
   late final Box<WatchedMovieModel> box;
+  Box<int>? _durationBox;
   final StreamController<List<WatchedMovieModel>> _watchedController =
       StreamController<List<WatchedMovieModel>>.broadcast();
 
@@ -42,6 +43,14 @@ class WatchedService {
     } catch (e) {
       await Hive.deleteBoxFromDisk('watched');
       box = await Hive.openBox<WatchedMovieModel>('watched');
+    }
+    try {
+      _durationBox = await Hive.openBox<int>('watched_durations');
+    } catch (e) {
+      try {
+        await Hive.deleteBoxFromDisk('watched_durations');
+        _durationBox = await Hive.openBox<int>('watched_durations');
+      } catch (_) {}
     }
     await _cleanupInvalidEntries();
     _rebuildCache();
@@ -235,7 +244,42 @@ class WatchedService {
     }
   }
 
-  void watchMovie(MovieDetailsModel movie, int watchedTime, {bool notify = true}) {
+  int getProgressDenom(MovieDetailsModel movie, WatchedMovieModel? watched) {
+    final lastEp = watched?.lastWatchedEpisode;
+    final durKey = lastEp != null
+        ? 'e:${lastEp.watchedEpisode.episode.url}'
+        : (movie.services.isNotEmpty ? 'm:${movie.services.first.url}' : null);
+    if (durKey != null) {
+      final saved = _durationBox?.get(durKey);
+      if (saved != null && saved > 0) return saved;
+    }
+    if (movie.isSeries) {
+      final isAnime =
+          movie.services.any((s) => s.service == SupportedService.docchi);
+      return isAnime ? 1440 : 2700;
+    }
+    return 5700;
+  }
+
+  double getProgress(
+    WatchedMovieModel watched, {
+    double minClamp = 0.06,
+    double maxClamp = 0.99,
+  }) {
+    final lastEp = watched.lastWatchedEpisode;
+    final int watchedSec =
+        lastEp != null ? lastEp.watchedEpisode.watchedTime : watched.watchedTime;
+    if (watchedSec <= 0) return 0.0;
+    final int denom = getProgressDenom(watched.movie, watched);
+    return (watchedSec / denom).clamp(minClamp, maxClamp);
+  }
+
+  void watchMovie(
+    MovieDetailsModel movie,
+    int watchedTime, {
+    int? totalDuration,
+    bool notify = true,
+  }) {
     try {
       final cleanMovie = _sanitizeMovie(movie);
       if (cleanMovie.services.isEmpty) return;
@@ -244,6 +288,10 @@ class WatchedService {
       final effectiveTime = watchedTime > 0
           ? watchedTime
           : max(existing?.watchedTime ?? 0, 120);
+
+      if (totalDuration != null && totalDuration > 0) {
+        _durationBox?.put('m:${cleanMovie.services.first.url}', totalDuration);
+      }
 
       final watchedMovie = WatchedMovieModel(
         movie: cleanMovie,
@@ -271,6 +319,7 @@ class WatchedService {
     SeasonModel season,
     EpisodeModel episode,
     int watchedTime, {
+    int? totalDuration,
     bool notify = true,
   }) {
     try {
@@ -284,6 +333,9 @@ class WatchedService {
         videoUrls: episode.videoUrls,
         directUrls: null,
       );
+      if (totalDuration != null && totalDuration > 0) {
+        _durationBox?.put('e:${cleanEpisode.url}', totalDuration);
+      }
       final cleanSeason = SeasonModel(
         number: season.number,
         episodes: season.episodes

@@ -51,11 +51,6 @@ class _WatchedMoviesScreenState extends State<WatchedMoviesScreen> {
               actions: [
                 IconButton(
                   focusColor: Colors.white24,
-                  icon: const Icon(Icons.search, color: Colors.white),
-                  onPressed: () => context.go('/search'),
-                ),
-                IconButton(
-                  focusColor: Colors.white24,
                   icon: const Icon(Icons.manage_accounts_outlined,
                       color: Colors.white),
                   onPressed: () => context.pushNamed('accounts'),
@@ -116,9 +111,7 @@ class _WatchedMoviesScreenState extends State<WatchedMoviesScreen> {
                   final int watchedSec = lastEp != null
                       ? lastEp.watchedEpisode.watchedTime
                       : w.watchedTime;
-                  final int denom = w.movie.isSeries ? 2700 : 5700;
-                  final double progress =
-                      (watchedSec / denom).clamp(0.06, 0.96);
+                  final double progress = _watchedService.getProgress(w);
                   final String subtitle = lastEp != null
                       ? 'S${lastEp.season.number}:E${lastEp.watchedEpisode.episode.number}'
                       : '${(watchedSec ~/ 60) > 0 ? (watchedSec ~/ 60) : 1} min';
@@ -265,9 +258,8 @@ class _WatchedMoviesScreenState extends State<WatchedMoviesScreen> {
                             final int watchedSec = lastEp != null
                                 ? lastEp.watchedEpisode.watchedTime
                                 : item.watchedTime;
-                            final int denom = item.movie.isSeries ? 2700 : 5700;
                             final double progress =
-                                (watchedSec / denom).clamp(0.06, 0.96);
+                                _watchedService.getProgress(item);
                             final String subtitle = lastEp != null
                                 ? 'S${lastEp.season.number}:E${lastEp.watchedEpisode.episode.number}'
                                 : '${(watchedSec ~/ 60) > 0 ? (watchedSec ~/ 60) : 1} min';

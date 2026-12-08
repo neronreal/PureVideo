@@ -117,9 +117,9 @@ class DocchiMovieRepository implements MovieRepository {
           .replaceAll('\u00a0', ' ')
           .replaceAll(RegExp(r'\s+'), ' ')
           .trim();
-      final langLabel = translator.isNotEmpty && hosting.isNotEmpty
-          ? 'Napisy PL • $translator ($hosting)'
-          : (hosting.isNotEmpty ? 'Napisy PL ($hosting)' : 'Napisy PL');
+      final langLabel = translator.isNotEmpty
+          ? 'Napisy PL • $translator'
+          : 'Napisy PL';
 
       out.add(HostLink(
         url: playerUrl,

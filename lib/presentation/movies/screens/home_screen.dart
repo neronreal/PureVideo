@@ -183,30 +183,6 @@ class MovieListItem extends StatelessWidget {
                       ],
                     ),
                   ),
-                )
-              else if (bottomBadge != null && bottomBadge!.isNotEmpty)
-                Positioned(
-                  top: 6,
-                  right: 6,
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFF00B3C8), Color(0xFF05D38E)],
-                      ),
-                      borderRadius: BorderRadius.circular(5),
-                    ),
-                    child: const Text(
-                      'HD',
-                      style: TextStyle(
-                        color: Color(0xFF071316),
-                        fontSize: 8.5,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 0.3,
-                      ),
-                    ),
-                  ),
                 ),
               // Title + Year / Age Rating footer (trybox.app style)
               Positioned(
@@ -292,7 +268,6 @@ class _HomeScreenState extends State<HomeScreen> {
   List<MovieModel> _memoAllUnique = const [];
   List<String> _memoAllCategories = const [];
   List<MovieModel> _memoPool = const [];
-  List<MovieModel> _memoTop10 = const [];
   List<MapEntry<String, List<MovieModel>>> _memoGroupedEntries = const [];
 
   void _ensureMemoized(List<MovieModel> sourceMovies) {
@@ -307,15 +282,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     final filtered = _applyFilter(_memoAllUnique);
     _memoPool = filtered.isNotEmpty ? filtered : _memoAllUnique;
-    final showTop10 = _selectedCategory == null && _memoPool.length >= 3;
-    _memoTop10 = showTop10 ? _memoPool.take(10).toList() : const [];
-    final excludeFromCategories = <String>{
-      if (_selectedCategory == null) ..._memoTop10.map(_movieDedupeKey),
-    };
-    final grouped = _groupByCategories(
-      _memoPool,
-      excludeKeys: excludeFromCategories,
-    );
+    final grouped = _groupByCategories(_memoPool);
     _memoGroupedEntries =
         grouped.entries.where((e) => e.value.isNotEmpty).toList();
     _memoSource = sourceMovies;
@@ -720,8 +687,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
               _previewService.requestPreview(heroMovie);
 
-              final top10Movies = _memoTop10;
-              final showTop10 = top10Movies.isNotEmpty;
               final groupedEntries = _memoGroupedEntries;
 
               return SettingsListenable(
@@ -825,30 +790,6 @@ class _HomeScreenState extends State<HomeScreen> {
                                         title: 'Moja lista',
                                         movies: myList,
                                         badgeText: null,
-                                      ),
-                              ),
-                            if (showTop10)
-                              SliverToBoxAdapter(
-                                child: isWide
-                                    ? TvExpandableMovieRow(
-                                        title: 'Top 10 dzisiaj w PureVideo',
-                                        items: [
-                                          for (var i = 0;
-                                              i < top10Movies.length;
-                                              i++)
-                                            TvExpandableRowItem(
-                                              movie: top10Movies[i],
-                                              topRank: i + 1,
-                                              bottomBadge: 'Nowy sezon',
-                                            ),
-                                        ],
-                                      )
-                                    : _buildHorizontalRow(
-                                        context,
-                                        title: 'Top 10 dzisiaj w PureVideo',
-                                        movies: top10Movies,
-                                        showRank: true,
-                                        badgeText: 'Nowy sezon',
                                       ),
                               ),
                             SliverList.builder(
@@ -1764,25 +1705,6 @@ class _HomeScreenState extends State<HomeScreen> {
                         ],
                       ),
                     ),
-                    const SizedBox(width: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 7, vertical: 4),
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          colors: [Color(0xFF00B3C8), Color(0xFF05D38E)],
-                        ),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: const Text(
-                        'HD',
-                        style: TextStyle(
-                          color: Color(0xFF071316),
-                          fontSize: 10,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ),
                   ],
                 ),
               ),
@@ -2018,8 +1940,7 @@ class _HomeScreenState extends State<HomeScreen> {
             final int watchedSec = lastEp != null
                 ? lastEp.watchedEpisode.watchedTime
                 : item.watchedTime;
-            final int denom = item.movie.isSeries ? 2700 : 5700;
-            final double progress = (watchedSec / denom).clamp(0.06, 0.96);
+            final double progress = _watchedService.getProgress(item);
             final String subtitle = lastEp != null
                 ? 'S${lastEp.season.number}:E${lastEp.watchedEpisode.episode.number}'
                 : '${(watchedSec ~/ 60) > 0 ? (watchedSec ~/ 60) : 1} min';
@@ -2085,9 +2006,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   final int watchedSec = lastEp != null
                       ? lastEp.watchedEpisode.watchedTime
                       : item.watchedTime;
-                  final int denom = item.movie.isSeries ? 2700 : 5700;
-                  final double progress =
-                      (watchedSec / denom).clamp(0.06, 0.96);
+                  final double progress = _watchedService.getProgress(item);
                   final String subtitle = lastEp != null
                       ? 'S${lastEp.season.number}:E${lastEp.watchedEpisode.episode.number}'
                       : '${(watchedSec ~/ 60) > 0 ? (watchedSec ~/ 60) : 1} min';

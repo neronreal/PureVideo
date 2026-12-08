@@ -24,6 +24,7 @@ class SettingsService {
   static const String _uiStyleKey = 'uiStyle'; // 'netflix' or 'original'
   static const String _appIconKey = 'appIcon'; // 'default' or 'netflix'
   static const String _showPlayerSideSlidersKey = 'showPlayerSideSliders';
+  static const String _showPlayerSeekButtonsKey = 'showPlayerSeekButtons';
   static const String _showNextEpisodeButtonKey = 'showNextEpisodeButton';
   static const String _showLowQualitySourcesKey = 'showLowQualitySources';
 
@@ -342,6 +343,13 @@ class SettingsService {
 
   void setShowPlayerSideSliders(bool value) {
     box.put(_showPlayerSideSlidersKey, value.toString());
+  }
+
+  bool get showPlayerSeekButtons =>
+      (box.get(_showPlayerSeekButtonsKey) as String?) != 'false';
+
+  void setShowPlayerSeekButtons(bool value) {
+    box.put(_showPlayerSeekButtonsKey, value.toString());
   }
 
   bool get showNextEpisodeButton =>

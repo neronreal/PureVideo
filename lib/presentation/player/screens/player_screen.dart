@@ -1285,26 +1285,29 @@ class _PlayerViewState extends State<PlayerView>
 
   Widget _buildCenterControls(PlayerState state, PlayerBloc bloc) {
     if (state.isBuffering) return const SizedBox.shrink();
+    final showSeekButtons = getIt<SettingsService>().showPlayerSeekButtons;
 
     return Center(
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          IconButton(
-            focusColor: _kNetflixRed.withAlpha(110),
-            icon: const Icon(Icons.replay_10),
-            iconSize: 38,
-            color: Colors.white,
-            onPressed: () {
-              _triggerRippleAt(null);
-              bloc.add(const ShowControls());
-              bloc.add(const SeekWithDirection(
-                isForward: false,
-                hideOverlay: false,
-              ));
-            },
-          ),
-          const SizedBox(width: 34),
+          if (showSeekButtons) ...[
+            IconButton(
+              focusColor: _kNetflixRed.withAlpha(110),
+              icon: const Icon(Icons.replay_10),
+              iconSize: 38,
+              color: Colors.white,
+              onPressed: () {
+                _triggerRippleAt(null);
+                bloc.add(const ShowControls());
+                bloc.add(const SeekWithDirection(
+                  isForward: false,
+                  hideOverlay: false,
+                ));
+              },
+            ),
+            const SizedBox(width: 34),
+          ],
           IconButton(
             focusNode: _playPauseFocusNode,
             focusColor: _kNetflixRed.withAlpha(110),
@@ -1313,21 +1316,23 @@ class _PlayerViewState extends State<PlayerView>
             color: Colors.white,
             onPressed: () => bloc.add(const PlayPause()),
           ),
-          const SizedBox(width: 34),
-          IconButton(
-            focusColor: _kNetflixRed.withAlpha(110),
-            icon: const Icon(Icons.forward_10),
-            iconSize: 38,
-            color: Colors.white,
-            onPressed: () {
-              _triggerRippleAt(null);
-              bloc.add(const ShowControls());
-              bloc.add(const SeekWithDirection(
-                isForward: true,
-                hideOverlay: false,
-              ));
-            },
-          ),
+          if (showSeekButtons) ...[
+            const SizedBox(width: 34),
+            IconButton(
+              focusColor: _kNetflixRed.withAlpha(110),
+              icon: const Icon(Icons.forward_10),
+              iconSize: 38,
+              color: Colors.white,
+              onPressed: () {
+                _triggerRippleAt(null);
+                bloc.add(const ShowControls());
+                bloc.add(const SeekWithDirection(
+                  isForward: true,
+                  hideOverlay: false,
+                ));
+              },
+            ),
+          ],
         ],
       ),
     );

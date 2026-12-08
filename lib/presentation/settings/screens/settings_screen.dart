@@ -100,59 +100,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
             },
           ),
           const SizedBox(height: 24),
-          SettingsListenable(
-            builder: (context, _, __) {
-              return SettingsSection(
-                title: 'Odtwarzacz',
-                items: [
-                  SettingsItem(
-                    icon: Icons.tune_rounded,
-                    title: 'Suwaki jasności i głośności',
-                    subtitle: _settingsService.showPlayerSideSliders
-                        ? 'Widoczne po bokach odtwarzacza'
-                        : 'Ukryte po bokach odtwarzacza',
-                    onTap: () {
-                      _settingsService.setShowPlayerSideSliders(
-                        !_settingsService.showPlayerSideSliders,
-                      );
-                    },
-                    trailing: ExcludeFocus(
-                      child: Switch(
-                        value: _settingsService.showPlayerSideSliders,
-                        onChanged: (value) {
-                          _settingsService.setShowPlayerSideSliders(value);
-                        },
-                      ),
-                    ),
-                  ),
-                  SettingsItem(
-                    icon: Icons.skip_next_rounded,
-                    title: 'Przycisk „Następny odcinek”',
-                    subtitle: _settingsService.showNextEpisodeButton
-                        ? 'Widoczny na górnym pasku odtwarzacza'
-                        : 'Ukryty na górnym pasku odtwarzacza',
-                    onTap: () {
-                      _settingsService.setShowNextEpisodeButton(
-                        !_settingsService.showNextEpisodeButton,
-                      );
-                    },
-                    trailing: ExcludeFocus(
-                      child: Switch(
-                        value: _settingsService.showNextEpisodeButton,
-                        onChanged: (value) {
-                          _settingsService.setShowNextEpisodeButton(value);
-                        },
-                      ),
-                    ),
-                  ),
-                ],
-              );
-            },
-          ),
-          const SizedBox(height: 24),
           SettingsSection(
             title: 'Aplikacja',
             items: [
+              SettingsItem(
+                icon: Icons.play_circle_outline_rounded,
+                title: 'Odtwarzacz',
+                subtitle:
+                    'Przyciski przewijania, suwaki jasności i głośności oraz następny odcinek',
+                onTap: () {
+                  context.pushNamed('player_settings');
+                },
+              ),
               SettingsItem(
                 icon: Icons.palette_outlined,
                 title: 'Motywy',

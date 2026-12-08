@@ -16,6 +16,7 @@ import 'package:purevideo/presentation/player/screens/player_screen.dart';
 import 'package:purevideo/core/utils/supported_enum.dart';
 import 'package:purevideo/data/models/movie_model.dart';
 import 'package:purevideo/presentation/settings/screens/theme_screen.dart';
+import 'package:purevideo/presentation/settings/screens/player_settings_screen.dart';
 import 'package:purevideo/presentation/settings/screens/extra_sources_screen.dart';
 
 final GoRouter router = GoRouter(
@@ -41,6 +42,13 @@ final GoRouter router = GoRouter(
       name: 'accounts',
       pageBuilder: (context, state) {
         return const NoTransitionPage(child: AccountsScreen());
+      },
+    ),
+    GoRoute(
+      path: '/settings/player',
+      name: 'player_settings',
+      pageBuilder: (context, state) {
+        return const NoTransitionPage(child: PlayerSettingsScreen());
       },
     ),
     GoRoute(

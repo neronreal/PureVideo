@@ -35,7 +35,7 @@ EventTransformer<T> _restartable<T>() {
         await outerSub.cancel();
       };
     });
-  }
+  };
 }
 
 class SearchBloc extends Bloc<SearchEvent, SearchState> {

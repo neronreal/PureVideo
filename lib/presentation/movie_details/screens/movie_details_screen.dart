@@ -1905,23 +1905,27 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
             onPressed: () =>
                 _showEpisodeLinksBottomSheet(context, state, index),
           ),
-          const Icon(
-            Icons.play_circle_outline,
-            color: Colors.white,
-            size: 26,
+          IconButton(
+            focusColor: _kNetflixRed.withAlpha(80),
+            tooltip: 'Odtwórz',
+            icon: const Icon(
+              Icons.play_circle_outline,
+              color: Colors.white,
+              size: 26,
+            ),
+            onPressed: () {
+              context.pushNamed(
+                'player',
+                extra: state.movie!,
+                queryParameters: {
+                  'season': state.selectedSeasonIndex.toString(),
+                  'episode': index.toString(),
+                },
+              );
+            },
           ),
         ],
       ),
-      onTap: () {
-        context.pushNamed(
-          'player',
-          extra: state.movie!,
-          queryParameters: {
-            'season': state.selectedSeasonIndex.toString(),
-            'episode': index.toString(),
-          },
-        );
-      },
     );
   }
 }

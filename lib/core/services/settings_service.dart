@@ -117,12 +117,12 @@ class SettingsService {
     } catch (_) {}
   }
 
-  String get uiStyle => (box.get(_uiStyleKey) as String?) ?? 'netflix';
+  String get uiStyle => 'netflix';
 
-  bool get isNetflixStyle => uiStyle == 'netflix';
+  bool get isNetflixStyle => true;
 
   void setUiStyle(String style) {
-    box.put(_uiStyleKey, style);
+    box.put(_uiStyleKey, 'netflix');
   }
 
   String get appIcon {

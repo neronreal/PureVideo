@@ -431,7 +431,15 @@ class ResolveUrlService {
   }
 
   String _decodeCdaFile(String raw) {
-    var a = raw;
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return '';
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      return trimmed;
+    }
+    if (trimmed.startsWith('//')) {
+      return 'https:$trimmed';
+    }
+    var a = trimmed;
     for (final s in const [
       '_XDDD',
       '_CDA',
@@ -2151,19 +2159,135 @@ class ResolveUrlService {
                 } catch (_) {}
               }
 
+              final codeToLabel = <String, String>{
+                'vl': '360p',
+                'lq': '480p',
+                'sd': '720p',
+                'hd': '1080p',
+                'fhd': '1080p',
+                'uhd': '2160p',
+              };
+              final labelToCode = <String, String>{};
+              final rawQuals = video['qualities'];
+              if (rawQuals is Map) {
+                for (final e in rawQuals.entries) {
+                  final lbl = e.key.toString().trim();
+                  final code = e.value.toString().trim();
+                  if (lbl.isNotEmpty && code.isNotEmpty) {
+                    codeToLabel[code] = lbl;
+                    labelToCode[lbl] = code;
+                  }
+                }
+              }
+
+              int cdaRank(String label) =>
+                  int.tryParse(label.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
+
+              final curCode = (video['quality'] ?? '').toString().trim();
+              final curLabel = codeToLabel[curCode] ??
+                  (link.quality.isNotEmpty ? link.quality : 'HD');
+
+              final fileEntries = <MapEntry<int, VideoSource>>[];
               final encFile = (video['file'] ?? '').toString().trim();
-              if (encFile.isNotEmpty) {
-                final mp4Url = _decodeCdaFile(encFile);
-                if (mp4Url.startsWith('http') && seenCdaUrls.add(mp4Url)) {
-                  cdaSources.add(
-                    VideoSource(
-                      url: mp4Url,
-                      lang: link.lang,
-                      quality: link.quality.isNotEmpty ? link.quality : 'HD',
-                      host: 'CDA',
-                      headers: cdaHeaders,
-                    ),
-                  );
+              final initialUrl =
+                  encFile.isNotEmpty ? _decodeCdaFile(encFile) : '';
+              if (initialUrl.startsWith('http') &&
+                  seenCdaUrls.add(initialUrl)) {
+                fileEntries.add(MapEntry(
+                  cdaRank(curLabel),
+                  VideoSource(
+                    url: initialUrl,
+                    lang: link.lang,
+                    quality: curLabel,
+                    host: 'CDA ($curLabel)',
+                    headers: cdaHeaders,
+                  ),
+                ));
+              }
+
+              final videoId = (video['id'] ?? '').toString().trim();
+              final ts = video['ts'];
+              final hash2 = (video['hash2'] ?? '').toString().trim();
+              if (videoId.isNotEmpty &&
+                  ts != null &&
+                  hash2.isNotEmpty &&
+                  labelToCode.isNotEmpty) {
+                final rpcFutures = <Future<MapEntry<int, VideoSource>?>>[];
+                for (final entry in labelToCode.entries) {
+                  final lbl = entry.key;
+                  final code = entry.value;
+                  if (code == curCode && fileEntries.isNotEmpty) continue;
+                  rpcFutures.add(() async {
+                    try {
+                      final rpcResp = await _extDio.post(
+                        'https://www.cda.pl/video/$videoId',
+                        data: jsonEncode({
+                          'jsonrpc': '2.0',
+                          'method': 'videoGetLink',
+                          'params': [
+                            videoId,
+                            code,
+                            ts,
+                            hash2,
+                            const <String, dynamic>{},
+                          ],
+                          'id': 1,
+                        }),
+                        options: Options(
+                          headers: {
+                            ...hdrs,
+                            'Content-Type': 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest',
+                            'Referer': 'https://www.cda.pl/video/$videoId',
+                            'Origin': 'https://www.cda.pl',
+                          },
+                          sendTimeout: const Duration(seconds: 6),
+                          receiveTimeout: const Duration(seconds: 6),
+                        ),
+                      );
+                      final body = rpcResp.data is String
+                          ? jsonDecode(rpcResp.data as String)
+                          : rpcResp.data;
+                      if (body is Map && body['result'] is Map) {
+                        final res = body['result'] as Map;
+                        if (res['status'] == 'ok' && res['resp'] != null) {
+                          final resolved =
+                              _decodeCdaFile(res['resp'].toString());
+                          if (resolved.startsWith('http')) {
+                            return MapEntry(
+                              cdaRank(lbl),
+                              VideoSource(
+                                url: resolved,
+                                lang: link.lang,
+                                quality: lbl,
+                                host: 'CDA ($lbl)',
+                                headers: cdaHeaders,
+                              ),
+                            );
+                          }
+                        }
+                      }
+                    } catch (_) {}
+                    return null;
+                  }());
+                }
+                if (rpcFutures.isNotEmpty) {
+                  final resolvedList = await Future.wait(rpcFutures);
+                  for (final item in resolvedList) {
+                    if (item != null && seenCdaUrls.add(item.value.url)) {
+                      fileEntries.add(item);
+                    }
+                  }
+                }
+              }
+
+              if (fileEntries.isNotEmpty) {
+                fileEntries.sort((a, b) => b.key.compareTo(a.key));
+                final seenQuals = <String>{};
+                for (final e in fileEntries) {
+                  if (seenQuals.add(e.value.quality)) {
+                    cdaSources.add(e.value);
+                  }
                 }
               }
 
@@ -2176,7 +2300,7 @@ class ResolveUrlService {
                   VideoSource(
                     url: appleUrl,
                     lang: link.lang,
-                    quality: link.quality.isNotEmpty ? link.quality : 'HD',
+                    quality: curLabel,
                     host: 'CDA (HLS)',
                     headers: cdaHeaders,
                   ),

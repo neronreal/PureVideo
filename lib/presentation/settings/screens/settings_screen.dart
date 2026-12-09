@@ -115,8 +115,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               SettingsItem(
                 icon: Icons.palette_outlined,
                 title: 'Motywy',
-                subtitle:
-                    'Styl interfejsu (Netflix / Oryginalny) oraz ikona i nazwa aplikacji',
+                subtitle: 'Styl interfejsu i ikona aplikacji',
                 onTap: () {
                   context.pushNamed('theme');
                 },

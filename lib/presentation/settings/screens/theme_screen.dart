@@ -23,35 +23,9 @@ class _ThemeScreenState extends State<ThemeScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          'Zmieniono ikonę i nazwę aplikacji na: $displayName (zmiana na ekranie głównym może potrwać kilka sekund)',
+          'Zmieniono ikonę aplikacji na: $displayName (zmiana na ekranie głównym może potrwać kilka sekund)',
         ),
         duration: const Duration(seconds: 3),
-      ),
-    );
-  }
-
-  Widget _buildIconBadge({
-    required Color bg,
-    required Color fg,
-    required String letter,
-  }) {
-    return Container(
-      width: 36,
-      height: 36,
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(9),
-        border: Border.all(color: Colors.white24, width: 1),
-      ),
-      alignment: Alignment.center,
-      child: Text(
-        letter,
-        style: TextStyle(
-          color: fg,
-          fontWeight: FontWeight.w900,
-          fontSize: 20,
-          height: 1.0,
-        ),
       ),
     );
   }
@@ -92,8 +66,6 @@ class _ThemeScreenState extends State<ThemeScreen> {
       ),
       body: SettingsListenable(
         builder: (context, box, _) {
-          final currentStyle = _settingsService.uiStyle;
-          final currentIcon = _settingsService.appIcon;
           return SingleChildScrollView(
             padding: const EdgeInsets.all(16.0),
             child: Column(
@@ -104,7 +76,7 @@ class _ThemeScreenState extends State<ThemeScreen> {
                   items: [
                     SettingsItem(
                       icon: Icons.movie_filter_outlined,
-                      title: 'Netflix (PureVideo)',
+                      title: 'Netflix',
                       subtitle:
                           'Ciemny motyw kinowy z dużym banerem polecanych, kategoriami i sekcją „Ostatnio oglądane”',
                       onTap: () {
@@ -115,32 +87,8 @@ class _ThemeScreenState extends State<ThemeScreen> {
                       trailing: ExcludeFocus(
                         child: Radio<String>(
                           value: 'netflix',
-                          groupValue: currentStyle,
+                          groupValue: 'netflix',
                           activeColor: kPureVideoRed,
-                          onChanged: (val) {
-                            if (val != null) {
-                              setState(() {
-                                _settingsService.setUiStyle(val);
-                              });
-                            }
-                          },
-                        ),
-                      ),
-                    ),
-                    SettingsItem(
-                      icon: Icons.grid_view_rounded,
-                      title: 'Oryginalny (PureVideo)',
-                      subtitle:
-                          'Klasyczny widok siatki filmów z szybkim dostępem',
-                      onTap: () {
-                        setState(() {
-                          _settingsService.setUiStyle('original');
-                        });
-                      },
-                      trailing: ExcludeFocus(
-                        child: Radio<String>(
-                          value: 'original',
-                          groupValue: currentStyle,
                           onChanged: (val) {
                             if (val != null) {
                               setState(() {
@@ -153,97 +101,22 @@ class _ThemeScreenState extends State<ThemeScreen> {
                     ),
                   ],
                 ),
-                if (currentStyle == 'original') ...[
-                  const SizedBox(height: 20),
-                  SettingsSection(
-                    title: 'Jasność motywu oryginalnego',
-                    items: [
-                      SettingsItem(
-                        icon: Icons.dark_mode_outlined,
-                        title: 'Tryb ciemny',
-                        subtitle: 'Włącz lub wyłącz tryb ciemny',
-                        onTap: () {
-                          if (_settingsService.isSystemBrightness) return;
-                          setState(() {
-                            _settingsService.setDarkMode(
-                              !_settingsService.isDarkMode,
-                            );
-                          });
-                        },
-                        trailing: ExcludeFocus(
-                          child: Switch(
-                            value: _settingsService.isDarkMode,
-                            activeColor: _settingsService.isSystemBrightness
-                                ? Colors.grey
-                                : null,
-                            onChanged: (value) {
-                              if (_settingsService.isSystemBrightness) return;
-                              setState(() {
-                                _settingsService.setDarkMode(value);
-                              });
-                            },
-                          ),
-                        ),
-                      ),
-                      SettingsItem(
-                        icon: Icons.brightness_auto_outlined,
-                        title: 'Tryb systemowy',
-                        subtitle: 'Dopasuj jasność do ustawień urządzenia',
-                        onTap: () {
-                          setState(() {
-                            _settingsService.setSystemBrightness(
-                              !_settingsService.isSystemBrightness,
-                            );
-                          });
-                        },
-                        trailing: ExcludeFocus(
-                          child: Switch(
-                            value: _settingsService.isSystemBrightness,
-                            onChanged: (value) {
-                              setState(() {
-                                _settingsService.setSystemBrightness(value);
-                              });
-                            },
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
                 const SizedBox(height: 20),
                 SettingsSection(
-                  title: 'Ikona i nazwa aplikacji',
+                  title: 'Ikona aplikacji',
                   items: [
                     SettingsItem(
                       icon: Icons.apps_rounded,
-                      title: 'PureVideo (Spójna ikona)',
-                      subtitle:
-                          'Domyślna ikona P▶, baner TV i nazwa „PureVideo”',
+                      title: 'PureVideo',
+                      subtitle: 'Domyślna ikona',
                       onTap: () => _selectAppIcon('default', 'PureVideo'),
                       trailing: _buildIconRadio(
                         value: 'default',
-                        groupValue: currentIcon,
+                        groupValue: 'default',
                         displayName: 'PureVideo',
                         badge: const PureVideoMark(
                           size: 36,
                           withDarkTile: true,
-                        ),
-                      ),
-                    ),
-                    SettingsItem(
-                      icon: Icons.tv_rounded,
-                      title: 'Netflix',
-                      subtitle:
-                          'Czerwone logo „N” oraz nazwa aplikacji „Netflix”',
-                      onTap: () => _selectAppIcon('netflix', 'Netflix'),
-                      trailing: _buildIconRadio(
-                        value: 'netflix',
-                        groupValue: currentIcon,
-                        displayName: 'Netflix',
-                        badge: _buildIconBadge(
-                          bg: const Color(0xFF000000),
-                          fg: kPureVideoRed,
-                          letter: 'N',
                         ),
                       ),
                     ),

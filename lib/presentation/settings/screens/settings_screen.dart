@@ -107,7 +107,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 icon: Icons.play_circle_outline_rounded,
                 title: 'Odtwarzacz',
                 subtitle:
-                    'Widoczność przycisków przewijania, następnego odcinka oraz suwaków',
+                    'Dostosuj widoczność przycisków i suwaków podczas oglądania',
                 onTap: () {
                   context.pushNamed('player_settings');
                 },
@@ -126,7 +126,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 title: 'Aktualizacje',
                 subtitle: getIt<AppUpdateService>().availableUpdate.value != null
                     ? 'Dostępna nowa wersja: v${getIt<AppUpdateService>().availableUpdate.value!.version}'
-                    : 'Sprawdź dostępność nowej wersji aplikacji',
+                    : 'Wyszukaj aktualizacje aplikacji',
                 onTap: () async {
                   final upd = await getIt<AppUpdateService>()
                       .checkForUpdates(force: true);

@@ -1,8 +1,13 @@
-# PureVideo - Continued
-
-## Opis
-
-**PureVideo - Continued** to aplikacja do streamingu filmów, seriali i animacji na urządzenia mobilne oraz Android TV, zbudowana w oparciu o Flutter. Projekt bazuje na oryginalnym PureVideo oraz późniejszym forku, rozwijając aplikację dalej wraz z aktualizacjami źródeł, poprawkami odtwarzacza i wsparciem bieżących serwisów.
+<div align="center">
+  <img src="assets/logo.png" alt="PureVideo" width="76" />
+  <h1>PureVideo</h1>
+  <p>
+    <img src="https://img.shields.io/badge/CONTINUED-E50914?style=for-the-badge" alt="Continued" />
+  </p>
+  <p>
+    Aplikacja do streamingu filmów, seriali i animacji na urządzenia mobilne oraz Android TV, zbudowana w oparciu o Flutter. Projekt bazuje na oryginalnym PureVideo oraz późniejszym forku, rozwijając aplikację dalej wraz z aktualizacjami źródeł, poprawkami odtwarzacza i wsparciem bieżących serwisów.
+  </p>
+</div>
 
 ## Twórcy
 

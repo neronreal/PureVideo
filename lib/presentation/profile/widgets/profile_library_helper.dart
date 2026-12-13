@@ -41,10 +41,12 @@ List<ProfileLibraryEntry> buildProfileLibrary({
     if (settingsService.isWatchStatusCleared(movie)) {
       continue;
     }
-    final status =
-        settingsService.getExplicitWatchStatus(movie) ?? WatchStatus.watching;
+    final explicitStatus = settingsService.getExplicitWatchStatus(movie);
+    final status = explicitStatus ?? WatchStatus.watching;
     final completedAny = watchedService.hasAtLeastOneCompleted(watched);
-    if (!completedAny && status != WatchStatus.completed) {
+    if (!completedAny &&
+        explicitStatus != WatchStatus.watching &&
+        status != WatchStatus.completed) {
       continue;
     }
 
@@ -59,7 +61,10 @@ List<ProfileLibraryEntry> buildProfileLibrary({
   }
 
   for (final statusEntry in settingsService.getWatchStatusEntries()) {
-    if (statusEntry.status != WatchStatus.completed) continue;
+    if (statusEntry.status != WatchStatus.completed &&
+        statusEntry.status != WatchStatus.watching) {
+      continue;
+    }
     final alreadyIncluded =
         entries.any((e) => sameProfileMovie(e.movie, statusEntry.movie));
     if (alreadyIncluded) continue;

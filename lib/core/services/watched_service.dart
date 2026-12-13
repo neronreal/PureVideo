@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math';
 import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/adapters.dart';
@@ -47,6 +46,9 @@ class WatchHistoryEntry {
 
 class WatchedService {
   static const int maxHistoryEntries = 500;
+  static const int minProgressSaveSeconds = 60;
+  static const int minSessionPlaySeconds = 25;
+  static const int minCleanupTestSeconds = 30;
 
   late final Box<WatchedMovieModel> box;
   Box<int>? _durationBox;
@@ -111,6 +113,9 @@ class WatchedService {
 
   Future<void> _cleanupInvalidEntries() async {
     try {
+      final settings = getIt.isRegistered<SettingsService>()
+          ? getIt<SettingsService>()
+          : null;
       final keysToDelete = <dynamic>[];
       final entriesToUpdate = <dynamic, WatchedMovieModel>{};
 
@@ -127,12 +132,60 @@ class WatchedService {
 
         if (validServices.isEmpty) {
           keysToDelete.add(entry.key);
-        } else if (validServices.length != w.movie.services.length ||
-            w.movie.filmwebInfo != null ||
-            w.movie.directUrls != null) {
-          entriesToUpdate[entry.key] = w.copyWith(
-            movie: _sanitizeMovie(w.movie),
-          );
+          continue;
+        }
+
+        final explicitStatus = settings?.getExplicitWatchStatus(
+          _detailsToMovieModel(w.movie),
+        );
+        final keepShort = explicitStatus == WatchStatus.completed ||
+            explicitStatus == WatchStatus.watching;
+
+        var current = (validServices.length != w.movie.services.length ||
+                w.movie.filmwebInfo != null ||
+                w.movie.directUrls != null)
+            ? w.copyWith(movie: _sanitizeMovie(w.movie))
+            : w;
+        var changed = !identical(current, w);
+
+        if (!keepShort) {
+          final eps = current.episodes;
+          if (eps != null && eps.isNotEmpty) {
+            final filteredEps = eps
+                .where((se) =>
+                    se.watchedEpisode.watchedTime == 0 ||
+                    se.watchedEpisode.watchedTime >= minCleanupTestSeconds)
+                .toList();
+            final hasRealEp = filteredEps.any(
+              (se) => se.watchedEpisode.watchedTime >= minCleanupTestSeconds,
+            );
+            if (!hasRealEp) {
+              keysToDelete.add(entry.key);
+              continue;
+            }
+            if (filteredEps.length != eps.length) {
+              final latest = filteredEps.reduce((a, b) {
+                final ta = a.watchedEpisode.watchedAt ?? current.watchedAt;
+                final tb = b.watchedEpisode.watchedAt ?? current.watchedAt;
+                return ta.isAfter(tb) ? a : b;
+              });
+              current = WatchedMovieModel(
+                movie: current.movie,
+                watchedTime: latest.watchedEpisode.watchedTime,
+                watchedAt: latest.watchedEpisode.watchedAt ?? current.watchedAt,
+                episodes: filteredEps,
+              );
+              changed = true;
+            }
+          } else if (current.watchedTime > 0 &&
+              current.watchedTime < minCleanupTestSeconds) {
+            keysToDelete.add(entry.key);
+            continue;
+          }
+        }
+
+        if (changed) {
+          entriesToUpdate[entry.key] = current;
         }
       }
 
@@ -642,20 +695,7 @@ class WatchedService {
 
       if (getIt.isRegistered<SettingsService>()) {
         final settings = getIt<SettingsService>();
-        final asMovie = MovieModel(
-          services: cleanMovie.services
-              .map((s) => ServiceMovieModel(
-                    service: s.service,
-                    url: s.url,
-                    title: s.title,
-                    imageUrl: s.imageUrl,
-                    category: s.service == SupportedService.docchi
-                        ? (s.isSeries ? 'Anime|Seriale' : 'Anime')
-                        : (s.isSeries ? 'Seriale' : null),
-                  ))
-              .toList(),
-        );
-        settings.setWatchStatus(asMovie, WatchStatus.completed);
+        settings.setWatchStatus(_detailsToMovieModel(cleanMovie), WatchStatus.completed);
       }
 
       _enforceHistoryLimit();
@@ -852,6 +892,59 @@ class WatchedService {
     }
   }
 
+  MovieModel _detailsToMovieModel(MovieDetailsModel movie) {
+    return MovieModel(
+      services: movie.services
+          .map((s) => ServiceMovieModel(
+                service: s.service,
+                url: s.url,
+                title: s.title,
+                imageUrl: s.imageUrl,
+                category: s.service == SupportedService.docchi
+                    ? (s.isSeries ? 'Anime|Seriale' : 'Anime')
+                    : (s.isSeries ? 'Seriale' : null),
+              ))
+          .toList(),
+    );
+  }
+
+  bool shouldPersistProgress(
+    MovieDetailsModel movie,
+    int seconds, {
+    EpisodeModel? episode,
+    int sessionPlaySeconds = minSessionPlaySeconds,
+  }) {
+    if (seconds <= 0) return false;
+    final existing = getByMovie(movie);
+    final inContinueWatching =
+        existing != null && !isHiddenFromContinue(existing);
+
+    bool isWatchingOrCompleted = false;
+    if (getIt.isRegistered<SettingsService>()) {
+      final settings = getIt<SettingsService>();
+      final asMovie = _detailsToMovieModel(movie);
+      final explicit = settings.getExplicitWatchStatus(asMovie);
+      isWatchingOrCompleted = explicit == WatchStatus.watching ||
+          explicit == WatchStatus.completed ||
+          (!settings.isWatchStatusCleared(asMovie) &&
+              hasAutoWatchingStatus(existing));
+    }
+
+    if (!isWatchingOrCompleted && !inContinueWatching) {
+      return seconds >= minProgressSaveSeconds &&
+          sessionPlaySeconds >= minSessionPlaySeconds;
+    }
+
+    final prevSavedSec = episode != null
+        ? (existing?.getEpisodeByUrl(episode.url)?.watchedTime ?? 0)
+        : (existing?.watchedTime ?? 0);
+    if (prevSavedSec < minProgressSaveSeconds &&
+        seconds < minProgressSaveSeconds) {
+      return false;
+    }
+    return true;
+  }
+
   void _resumeStatusIfOnHold(WatchedMovieModel watchedMovie) {
     if (!getIt.isRegistered<SettingsService>()) return;
     final settings = getIt<SettingsService>();
@@ -910,9 +1003,8 @@ class WatchedService {
       if (cleanMovie.services.isEmpty) return;
 
       final existing = getByMovie(cleanMovie);
-      final effectiveTime = watchedTime > 0
-          ? watchedTime
-          : max(existing?.watchedTime ?? 0, 120);
+      if (watchedTime <= 0) return;
+      final effectiveTime = watchedTime;
 
       if (totalDuration != null && totalDuration > 0) {
         _durationBox?.put('m:${cleanMovie.services.first.url}', totalDuration);
@@ -981,7 +1073,7 @@ class WatchedService {
             ? prevEp.watchedTime
             : 0;
       } else {
-        effectiveTime = max(prevEp?.watchedTime ?? 0, 60);
+        return;
       }
 
       final existingEpisodes = <WatchedSeasonEpisode>[

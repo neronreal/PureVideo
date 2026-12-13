@@ -71,9 +71,8 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
   String? _pendingAudioUrl;
   Duration? _pendingInitialSeek;
   bool _applyingMediaSetup = false;
-  bool _deferPlayUntilSetup = false;
-  Timer? _pendingSetupSafetyTimer;
   Timer? _bufferingSafetyTimer;
+  final Stopwatch _sessionPlayStopwatch = Stopwatch();
 
   PlayerBloc()
       : super(PlayerState(
@@ -106,10 +105,13 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
   bool get _isCastConnected =>
       state.castFramework.castContext.state.value == CastState.connected;
 
-  void _saveWatchedProgress([int? overrideSeconds, bool notify = false]) {
-    if (_movie == null) return;
+  bool _saveWatchedProgress([int? overrideSeconds, bool notify = false]) {
+    if (_movie == null) return false;
     try {
       final sec = overrideSeconds ?? _latestPosition.inSeconds;
+      final sessionSec = (state.isCasting || _isCastConnected)
+          ? WatchedService.minSessionPlaySeconds
+          : _sessionPlayStopwatch.elapsed.inSeconds;
       final durSec = _lastKnownDurationSeconds > 0
           ? _lastKnownDurationSeconds
           : (state.duration.inSeconds > 0 ? state.duration.inSeconds : null);
@@ -122,6 +124,14 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
         final seasons = _movie!.seasons!;
         final currentSeason = seasons[_seasonIndex!];
         final currentEp = currentSeason.episodes[_episodeIndex!];
+        if (!watchedService.shouldPersistProgress(
+          _movie!,
+          sec,
+          episode: currentEp,
+          sessionPlaySeconds: sessionSec,
+        )) {
+          return false;
+        }
         SeasonModel? nextSeason;
         EpisodeModel? nextEp;
         if (notify &&
@@ -160,16 +170,26 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
             notify: true,
           );
         }
+        return true;
       } else {
+        if (!watchedService.shouldPersistProgress(
+          _movie!,
+          sec,
+          sessionPlaySeconds: sessionSec,
+        )) {
+          return false;
+        }
         watchedService.watchMovie(
           _movie!,
           sec,
           totalDuration: durSec,
           notify: notify,
         );
+        return true;
       }
     } catch (e) {
       debugPrint('Error saving watched progress: $e');
+      return false;
     }
   }
 
@@ -185,6 +205,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
         processingState: AudioProcessingState.idle,
       ));
     } catch (_) {}
+    _sessionPlayStopwatch.stop();
     _saveWatchedProgress(null, true);
     try {
       state.pipFramework.dispose();
@@ -195,7 +216,6 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     _seekCommitTimer?.cancel();
     _debounceHideControlsTimer?.cancel();
     _bufferingDebounceTimer?.cancel();
-    _pendingSetupSafetyTimer?.cancel();
     _bufferingSafetyTimer?.cancel();
     _castStatusSubscription?.cancel();
     if (_castStateListener != null) {
@@ -216,7 +236,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
   Future<void> _initMediaKit() async {
     _player = Player(
       configuration: const PlayerConfiguration(
-        bufferSize: 64 * 1024 * 1024,
+        bufferSize: 32 * 1024 * 1024,
       ),
     );
 
@@ -232,13 +252,13 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       await Future.wait<void>([
         nativePlayer.setProperty('audio-channels', 'stereo'),
         nativePlayer.setProperty('cache', 'yes'),
-        nativePlayer.setProperty('cache-secs', '90'),
-        nativePlayer.setProperty('demuxer-readahead-secs', '60'),
-        nativePlayer.setProperty('demuxer-max-bytes', '67108864'),
-        nativePlayer.setProperty('demuxer-max-back-bytes', '12582912'),
+        nativePlayer.setProperty('cache-secs', '60'),
+        nativePlayer.setProperty('demuxer-readahead-secs', '30'),
+        nativePlayer.setProperty('demuxer-max-bytes', '33554432'),
+        nativePlayer.setProperty('demuxer-max-back-bytes', '16777216'),
         nativePlayer.setProperty('cache-pause', 'yes'),
         nativePlayer.setProperty('cache-pause-initial', 'no'),
-        nativePlayer.setProperty('cache-pause-wait', '3'),
+        nativePlayer.setProperty('cache-pause-wait', '1'),
         nativePlayer.setProperty('framedrop', 'vo'),
       ]);
     } catch (_) {}
@@ -252,7 +272,6 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       }
       if (position.inMilliseconds > 0 &&
           state.isBuffering &&
-          !_deferPlayUntilSetup &&
           _pendingAudioUrl == null &&
           _pendingInitialSeek == null &&
           !_player.state.buffering) {
@@ -295,6 +314,11 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
 
     _playingSubscription = _player.stream.playing.listen((playing) {
       if (_isCastConnected || state.isCasting) return;
+      if (playing && !_player.state.buffering) {
+        _sessionPlayStopwatch.start();
+      } else if (!playing) {
+        _sessionPlayStopwatch.stop();
+      }
       if (playing != state.isPlaying) {
         add(UpdatePlayingState(isPlaying: playing));
       }
@@ -302,6 +326,11 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
 
     _bufferingSubscription = _player.stream.buffering.listen((buffering) {
       if (_isCastConnected || state.isCasting) return;
+      if (buffering) {
+        _sessionPlayStopwatch.stop();
+      } else if (_player.state.playing) {
+        _sessionPlayStopwatch.start();
+      }
       _bufferingDebounceTimer?.cancel();
       if (buffering) {
         _bufferingDebounceTimer = Timer(const Duration(milliseconds: 900), () {
@@ -359,13 +388,11 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     if (isClosed || gen != _openGeneration || _applyingMediaSetup) return;
     final audioUrl = _pendingAudioUrl;
     final initialSeek = _pendingInitialSeek;
-    final shouldResumePlay = _deferPlayUntilSetup;
-    if (audioUrl == null && initialSeek == null && !shouldResumePlay) return;
+    if (audioUrl == null && initialSeek == null) return;
 
     _applyingMediaSetup = true;
     _pendingAudioUrl = null;
     _pendingInitialSeek = null;
-    _pendingSetupSafetyTimer?.cancel();
 
     try {
       if (audioUrl != null && audioUrl.isNotEmpty) {
@@ -386,16 +413,6 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       debugPrint('[PlayerBloc] Error in _applyPendingMediaSetup: $e');
     } finally {
       _applyingMediaSetup = false;
-      if (shouldResumePlay && !isClosed && gen == _openGeneration) {
-        _deferPlayUntilSetup = false;
-        try {
-          await _player.play();
-        } catch (_) {}
-        if (!isClosed) {
-          add(const UpdatePlayingState(isPlaying: true));
-          add(const UpdateBufferingState(isBuffering: false));
-        }
-      }
     }
   }
 
@@ -518,6 +535,9 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     _seasonIndex = event.seasonIndex;
     _episodeIndex = event.episodeIndex;
     _initialSourceIndex = event.initialSourceIndex;
+    _sessionPlayStopwatch
+      ..stop()
+      ..reset();
 
     await _initMediaKit();
     _attachCastListeners();
@@ -801,8 +821,9 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       _lastKnownDurationSeconds = 0;
       if (watchedPosition != null && watchedPosition > 0) {
         _latestPosition = Duration(seconds: watchedPosition);
+      } else {
+        _latestPosition = Duration.zero;
       }
-      _saveWatchedProgress(watchedPosition ?? 0);
 
       debugPrint('[PlayerBloc] Opening media: ${event.source.url}');
 
@@ -848,8 +869,6 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       _pendingAudioUrl = null;
       _pendingInitialSeek = null;
       _applyingMediaSetup = false;
-      _deferPlayUntilSetup = false;
-      _pendingSetupSafetyTimer?.cancel();
 
       if (_localMediaOpened) {
         try {
@@ -861,9 +880,8 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       if (isClosed || openGen != _openGeneration) return;
 
       final lowerUrl = event.source.url.toLowerCase();
-      final isSegmented =
-          lowerUrl.contains('.m3u8') || lowerUrl.contains('.mpd');
-      final isCdaSegmented = lowerUrl.contains('cda.pl') && isSegmented;
+      final isCdaSegmented = lowerUrl.contains('cda.pl') &&
+          (lowerUrl.contains('.m3u8') || lowerUrl.contains('.mpd'));
       final pendingAudio = event.source.audioUrl?.trim();
       final hasExternalAudio = pendingAudio != null && pendingAudio.isNotEmpty;
       final resumeSec =
@@ -871,7 +889,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
 
       try {
         final dynamic nativePlayer = _player.platform;
-        if (isSegmented) {
+        if (isCdaSegmented) {
           await nativePlayer.setProperty('stream-lavf-o', '');
         } else {
           await nativePlayer.setProperty(
@@ -888,8 +906,6 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
           (resumeSec > 0 && (hasExternalAudio || isCdaSegmented))
               ? Duration(seconds: resumeSec)
               : null;
-      final deferPlay = hasExternalAudio || _pendingInitialSeek != null;
-      _deferPlayUntilSetup = deferPlay;
 
       _localMediaOpened = true;
       await _player.open(
@@ -900,40 +916,21 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
               ? Duration(seconds: resumeSec)
               : Duration.zero,
         ),
-        play: !deferPlay,
+        play: true,
       );
 
       if (!isClosed &&
           openGen == _openGeneration &&
-          (_pendingAudioUrl != null || _pendingInitialSeek != null)) {
-        if (_player.state.duration.inSeconds > 0 ||
-            _player.state.tracks.video
-                .any((t) => t.id != 'auto' && t.id != 'no')) {
-          _applyPendingMediaSetup(openGen);
-        } else {
-          _pendingSetupSafetyTimer = Timer(const Duration(seconds: 4), () async {
-            if (isClosed || openGen != _openGeneration || !_deferPlayUntilSetup) {
-              return;
-            }
-            if (_pendingAudioUrl != null || _pendingInitialSeek != null) {
-              await _applyPendingMediaSetup(openGen);
-            } else {
-              _deferPlayUntilSetup = false;
-              try {
-                await _player.play();
-              } catch (_) {}
-              if (!isClosed) {
-                add(const UpdatePlayingState(isPlaying: true));
-                add(const UpdateBufferingState(isBuffering: false));
-              }
-            }
-          });
-        }
+          (_pendingAudioUrl != null || _pendingInitialSeek != null) &&
+          (_player.state.duration.inSeconds > 0 ||
+              _player.state.tracks.video
+                  .any((t) => t.id != 'auto' && t.id != 'no'))) {
+        _applyPendingMediaSetup(openGen);
       }
 
       emit(state.copyWith(
-        isBuffering: _deferPlayUntilSetup || _player.state.buffering,
-        isPlaying: !_deferPlayUntilSetup,
+        isBuffering: false,
+        isPlaying: true,
         isCasting: false,
         selectedSource: event.source,
         displayState: '',
@@ -1139,8 +1136,9 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     _latestPosition = event.position;
     final curSec = event.position.inSeconds;
     if (curSec > 0 && (curSec - _lastSavedSecond).abs() >= 180) {
-      _lastSavedSecond = curSec;
-      _saveWatchedProgress(curSec);
+      if (_saveWatchedProgress(curSec)) {
+        _lastSavedSecond = curSec;
+      }
     }
     if (state.isOverlayVisible) {
       emit(state.copyWith(position: event.position));
@@ -1155,11 +1153,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     if (event.duration.inSeconds == 0) {
       return;
     }
-    final bool durationJustDiscovered = _lastKnownDurationSeconds == 0;
     _lastKnownDurationSeconds = event.duration.inSeconds;
-    if (durationJustDiscovered) {
-      _saveWatchedProgress(null, false);
-    }
 
     if (!_mediaItemAdded && _movie != null) {
       _mediaItemAdded = true;
@@ -1236,6 +1230,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
         processingState: AudioProcessingState.idle,
       ));
     } catch (_) {}
+    _sessionPlayStopwatch.stop();
     _saveWatchedProgress(null, true);
     try {
       state.pipFramework.dispose();

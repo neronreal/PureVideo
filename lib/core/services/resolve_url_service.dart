@@ -1820,137 +1820,6 @@ class ResolveUrlService {
   static String _qualityLabelFromHeight(int h, {String fallback = 'HD'}) =>
       _qualityLabelFromDims(0, h, fallback: fallback);
 
-  static String? _parseM3u8BestQuality(String body) {
-    if (!body.contains('#EXTM3U')) return null;
-    int bestW = 0;
-    int bestH = 0;
-    for (final m
-        in RegExp(r'RESOLUTION=(\d{3,4})x(\d{3,4})').allMatches(body)) {
-      final w = int.tryParse(m.group(1)!) ?? 0;
-      final h = int.tryParse(m.group(2)!) ?? 0;
-      if (w * h > bestW * bestH && h >= 120) {
-        bestW = w;
-        bestH = h;
-      }
-    }
-    if (bestW > 0 && bestH > 0) {
-      return _qualityLabelFromDims(bestW, bestH);
-    }
-
-    int bestTagH = 0;
-    for (final m
-        in RegExp(r'\b(2160|1440|1080|900|720|480|360)p\b', caseSensitive: false)
-            .allMatches(body)) {
-      final h = int.tryParse(m.group(1)!) ?? 0;
-      if (h > bestTagH) bestTagH = h;
-    }
-    if (bestTagH > 0) {
-      return '${bestTagH}p';
-    }
-    return null;
-  }
-
-  static String? _parseMkvResolution(Uint8List bytes) {
-    if (bytes.length < 16 ||
-        bytes[0] != 0x1A ||
-        bytes[1] != 0x45 ||
-        bytes[2] != 0xDF ||
-        bytes[3] != 0xA3) {
-      return null;
-    }
-    for (var i = 4; i + 10 < bytes.length; i++) {
-      if (bytes[i] == 0xB0 && bytes[i + 1] == 0x82) {
-        final w = (bytes[i + 2] << 8) | bytes[i + 3];
-        if (w < 160 || w > 8192) continue;
-        for (var j = i + 4; j + 4 < bytes.length && j < i + 16; j++) {
-          if (bytes[j] == 0xBA && bytes[j + 1] == 0x82) {
-            final h = (bytes[j + 2] << 8) | bytes[j + 3];
-            if (h >= 120 && h <= 4320) {
-              return _qualityLabelFromDims(w, h);
-            }
-          }
-        }
-      }
-    }
-    return null;
-  }
-
-  Future<VideoSource> _probeSourceQuality(VideoSource s) async {
-    try {
-      if (s.knownQuality != null) return s;
-      final hdrs = <String, String>{
-        'User-Agent': WebViewService.cleanUserAgent,
-        if (s.headers != null) ...s.headers!,
-      };
-      final lowerUrl = s.url.toLowerCase();
-
-      if (lowerUrl.contains('.m3u8')) {
-        final r = await _extDio.get<String>(
-          s.url,
-          options: Options(
-            headers: hdrs,
-            responseType: ResponseType.plain,
-            connectTimeout: const Duration(seconds: 3),
-            receiveTimeout: const Duration(seconds: 3),
-            validateStatus: (st) => st != null && st < 500,
-          ),
-        );
-        final qual = _parseM3u8BestQuality(r.data ?? '');
-        if (qual != null) return s.copyWith(quality: qual);
-        return s;
-      }
-
-      final r = await _extDio.get(
-        s.url,
-        options: Options(
-          headers: {...hdrs, 'Range': 'bytes=0-65535'},
-          responseType: ResponseType.bytes,
-          connectTimeout: const Duration(seconds: 3),
-          receiveTimeout: const Duration(seconds: 3),
-          validateStatus: (st) => st != null && st < 500,
-        ),
-      );
-      if ((r.statusCode ?? 500) >= 400 || r.data is! List<int>) return s;
-      final bytes = Uint8List.fromList(r.data as List<int>);
-      if (bytes.isEmpty) return s;
-
-      if (bytes.length >= 7 &&
-          bytes[0] == 0x23 &&
-          bytes[1] == 0x45 &&
-          bytes[2] == 0x58 &&
-          bytes[3] == 0x54) {
-        final text = utf8.decode(bytes, allowMalformed: true);
-        final qual = _parseM3u8BestQuality(text);
-        if (qual != null) return s.copyWith(quality: qual);
-        return s;
-      }
-
-      final mkvQual = _parseMkvResolution(bytes);
-      if (mkvQual != null) return s.copyWith(quality: mkvQual);
-
-      final mp4Qual = await _probeMp4Resolution(
-        s.url,
-        hdrs,
-        initialBytes: bytes,
-      );
-      if (mp4Qual != null) return s.copyWith(quality: mp4Qual);
-    } catch (_) {}
-    return s;
-  }
-
-  Future<List<VideoSource>> _enrichMissingQualities(
-    List<VideoSource> sources,
-  ) async {
-    if (sources.isEmpty) return sources;
-    return Future.wait(sources.map((s) {
-      if (s.knownQuality != null) return Future.value(s);
-      return _probeSourceQuality(s).timeout(
-        const Duration(seconds: 4),
-        onTimeout: () => s,
-      );
-    }));
-  }
-
   Future<List<VideoSource>> _resolvePixeldrainInDart(
     HostLink link,
     String currentUrl,
@@ -3250,8 +3119,7 @@ class ResolveUrlService {
 
     final filtered =
         nativeSources.where((s) => !s.host.contains('(Web)')).toList();
-    final enriched = await _enrichMissingQualities(filtered);
-    final sorted = sortByQuality(enriched);
+    final sorted = sortByQuality(filtered);
     if (sorted.isNotEmpty) {
       if (_resolveCache.length >= 15) {
         _resolveCache.remove(_resolveCache.keys.first);

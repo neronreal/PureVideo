@@ -48,66 +48,65 @@ class AccountsScreen extends StatelessWidget {
             state.accounts.entries
                 .where((e) => !e.key.isExtraSource && !e.key.isRetired),
           );
+          final availableServices = _activeServices
+              .where((s) => !visibleAccounts.containsKey(s))
+              .toList();
 
-          return SingleChildScrollView(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
+          return SafeArea(
+            top: false,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  ListView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: _activeServices.length,
-                    itemBuilder: (context, index) {
-                      final service = _activeServices[index];
-                      final isLoggedIn = visibleAccounts.containsKey(service);
-                      if (isLoggedIn) {
-                        return const SizedBox.shrink();
-                      }
-                      final isPasswordless =
-                          service.loginRequiredFields.isEmpty;
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: TvFocusable(
-                          borderRadius: BorderRadius.circular(12),
-                          focusScale: 1.01,
-                          onTap: () {
-                            if (isPasswordless) {
-                              context.read<AccountsBloc>().add(
-                                    SignInRequested(
-                                      service: service,
-                                      fields: const {'anonymous': 'true'},
-                                    ),
-                                  );
-                            } else {
-                              context.pushNamed(
-                                'login',
-                                pathParameters: {'service': service.name},
-                              );
-                            }
-                          },
-                          child: Card(
-                            child: ListTile(
-                              leading: _buildServiceLogo(service),
-                              title: Text(service.displayName),
-                              subtitle: isPasswordless
-                                  ? const Text(
-                                      'Dostęp publiczny • dotknij aby włączyć (bez hasła)',
-                                      style: TextStyle(fontSize: 12),
-                                    )
-                                  : null,
-                              trailing: Icon(
-                                isPasswordless
-                                    ? Icons.power_settings_new
-                                    : Icons.login,
+                  for (final service in availableServices) ...[
+                    Builder(
+                      builder: (context) {
+                        final isPasswordless =
+                            service.loginRequiredFields.isEmpty;
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: TvFocusable(
+                            borderRadius: BorderRadius.circular(12),
+                            focusScale: 1.01,
+                            onTap: () {
+                              if (isPasswordless) {
+                                context.read<AccountsBloc>().add(
+                                      SignInRequested(
+                                        service: service,
+                                        fields: const {'anonymous': 'true'},
+                                      ),
+                                    );
+                              } else {
+                                context.pushNamed(
+                                  'login',
+                                  pathParameters: {'service': service.name},
+                                );
+                              }
+                            },
+                            child: Card(
+                              margin: EdgeInsets.zero,
+                              child: ListTile(
+                                leading: _buildServiceLogo(service),
+                                title: Text(service.displayName),
+                                subtitle: isPasswordless
+                                    ? const Text(
+                                        'Dostęp publiczny • dotknij aby włączyć (bez hasła)',
+                                        style: TextStyle(fontSize: 12),
+                                      )
+                                    : null,
+                                trailing: Icon(
+                                  isPasswordless
+                                      ? Icons.power_settings_new
+                                      : Icons.login,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      );
-                    },
-                  ),
+                        );
+                      },
+                    ),
+                  ],
                   Builder(
                     builder: (context) {
                       if (state is AccountsLoading) {

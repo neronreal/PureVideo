@@ -458,7 +458,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 }
                 int episodesCount = 0;
                 for (final w in allWatched) {
-                  episodesCount += w.episodes?.length ?? 0;
+                  episodesCount += _watchedService.completedEpisodesCount(w);
                 }
                 final summaryText =
                     '${_pl(library.length, 'tytuł', 'tytuły', 'tytułów')} • ${_pl(episodesCount, 'odcinek', 'odcinki', 'odcinków')} • ${_pl(plannedList.length, 'planowany', 'planowane', 'planowanych')}';

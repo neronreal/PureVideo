@@ -8,16 +8,12 @@ class ProfileLibraryEntry {
   final MovieModel movie;
   final WatchedMediaType mediaType;
   final WatchStatus status;
-  final double progress;
-  final String? episodeOrTimeLabel;
   final DateTime updatedAt;
 
   const ProfileLibraryEntry({
     required this.movie,
     required this.mediaType,
     required this.status,
-    required this.progress,
-    required this.episodeOrTimeLabel,
     required this.updatedAt,
   });
 }
@@ -42,29 +38,25 @@ List<ProfileLibraryEntry> buildProfileLibrary({
 
   for (final watched in allWatched) {
     final movie = watched.toMovieModel();
-    final mediaType = WatchedService.classifyMediaType(watched.movie);
     final status =
         settingsService.getExplicitWatchStatus(movie) ?? WatchStatus.watching;
-    final lastEp = watched.lastWatchedEpisode;
-    final int watchedSec = lastEp != null
-        ? lastEp.watchedEpisode.watchedTime
-        : watched.watchedTime;
-    final String label = lastEp != null
-        ? 'S${lastEp.season.number}:E${lastEp.watchedEpisode.episode.number}'
-        : '${(watchedSec ~/ 60) > 0 ? (watchedSec ~/ 60) : 1} min';
+    final completedAny = watchedService.hasAtLeastOneCompleted(watched);
+    if (!completedAny && status != WatchStatus.completed) {
+      continue;
+    }
+
     entries.add(
       ProfileLibraryEntry(
         movie: movie,
-        mediaType: mediaType,
+        mediaType: WatchedService.classifyMediaType(watched.movie),
         status: status,
-        progress: watchedService.getProgress(watched),
-        episodeOrTimeLabel: label,
         updatedAt: watched.watchedAt,
       ),
     );
   }
 
   for (final statusEntry in settingsService.getWatchStatusEntries()) {
+    if (statusEntry.status != WatchStatus.completed) continue;
     final alreadyIncluded =
         entries.any((e) => sameProfileMovie(e.movie, statusEntry.movie));
     if (alreadyIncluded) continue;
@@ -73,8 +65,6 @@ List<ProfileLibraryEntry> buildProfileLibrary({
         movie: statusEntry.movie,
         mediaType: WatchedService.classifyMovieModel(statusEntry.movie),
         status: statusEntry.status,
-        progress: statusEntry.status == WatchStatus.completed ? 1.0 : 0.0,
-        episodeOrTimeLabel: null,
         updatedAt: statusEntry.updatedAt,
       ),
     );
@@ -112,90 +102,6 @@ class WatchStatusBadge extends StatelessWidget {
           fontSize: 9.5,
           fontWeight: FontWeight.w700,
         ),
-      ),
-    );
-  }
-}
-
-class WatchStatusFilterMenu extends StatelessWidget {
-  final WatchStatus? selectedStatus;
-  final ValueChanged<WatchStatus?> onSelected;
-
-  const WatchStatusFilterMenu({
-    super.key,
-    required this.selectedStatus,
-    required this.onSelected,
-  });
-
-  String get _currentLabel => selectedStatus?.label ?? 'Wszystkie';
-
-  @override
-  Widget build(BuildContext context) {
-    return PopupMenuButton<String>(
-      color: const Color(0xFF1A1A22),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      onSelected: (value) {
-        final next = switch (value) {
-          'watching' => WatchStatus.watching,
-          'completed' => WatchStatus.completed,
-          'onHold' => WatchStatus.onHold,
-          _ => null,
-        };
-        onSelected(next);
-      },
-      itemBuilder: (_) => [
-        _item('all', 'Wszystkie', selectedStatus == null),
-        _item('watching', 'Oglądane', selectedStatus == WatchStatus.watching),
-        _item('completed', 'Ukończone', selectedStatus == WatchStatus.completed),
-        _item('onHold', 'Wstrzymane', selectedStatus == WatchStatus.onHold),
-      ],
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-        decoration: BoxDecoration(
-          color: const Color(0xFF18181E),
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: Colors.white.withAlpha(26)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              _currentLabel,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(width: 4),
-            const Icon(
-              Icons.keyboard_arrow_down_rounded,
-              color: Colors.white70,
-              size: 16,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  PopupMenuItem<String> _item(String value, String label, bool selected) {
-    return PopupMenuItem<String>(
-      value: value,
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-              ),
-            ),
-          ),
-          if (selected)
-            const Icon(Icons.check, color: Colors.white, size: 17),
-        ],
       ),
     );
   }

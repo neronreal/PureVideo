@@ -46,6 +46,8 @@ class WatchHistoryEntry {
 }
 
 class WatchedService {
+  static const int maxHistoryEntries = 500;
+
   late final Box<WatchedMovieModel> box;
   Box<int>? _durationBox;
   Box<bool>? _hiddenContinueBox;
@@ -101,6 +103,7 @@ class WatchedService {
     }
     await _cleanupInvalidEntries();
     _rebuildCache();
+    _enforceHistoryLimit();
     _cachedList = getAll();
     _notifyListeners();
     _initialized = true;
@@ -387,6 +390,47 @@ class WatchedService {
     );
   }
 
+  int _getMovieDenom(MovieDetailsModel movie) {
+    if (movie.services.isNotEmpty) {
+      final saved = _durationBox?.get('m:${movie.services.first.url}');
+      if (saved != null && saved > 0) return saved;
+    }
+    return 5700;
+  }
+
+  bool _isCompletedSeconds(int watchedSec, int denom) {
+    if (watchedSec <= 0 || denom <= 0) return false;
+    return watchedSec >= (denom * 0.85).round() || (denom - watchedSec) <= 120;
+  }
+
+  bool isEpisodeCompleted(MovieDetailsModel movie, WatchedSeasonEpisode se) {
+    final denom = _getEpisodeDenom(movie, se.watchedEpisode.episode.url);
+    return _isCompletedSeconds(se.watchedEpisode.watchedTime, denom);
+  }
+
+  bool isMovieCompleted(WatchedMovieModel watched) {
+    if (watched.movie.isSeries ||
+        (watched.episodes != null && watched.episodes!.isNotEmpty)) {
+      return completedEpisodesCount(watched) > 0;
+    }
+    final denom = _getMovieDenom(watched.movie);
+    return _isCompletedSeconds(watched.watchedTime, denom);
+  }
+
+  int completedEpisodesCount(WatchedMovieModel watched) {
+    final eps = watched.episodes;
+    if (eps == null || eps.isEmpty) return 0;
+    return eps.where((se) => isEpisodeCompleted(watched.movie, se)).length;
+  }
+
+  bool hasAtLeastOneCompleted(WatchedMovieModel watched) {
+    if (watched.movie.isSeries ||
+        (watched.episodes != null && watched.episodes!.isNotEmpty)) {
+      return completedEpisodesCount(watched) > 0;
+    }
+    return isMovieCompleted(watched);
+  }
+
   List<WatchHistoryEntry> getWatchHistoryEntries(
       [List<WatchedMovieModel>? source]) {
     final list = source ?? getAll();
@@ -397,8 +441,10 @@ class WatchedService {
       final eps = item.episodes;
       if (eps != null && eps.isNotEmpty) {
         for (final se in eps) {
+          if (!isEpisodeCompleted(item.movie, se)) continue;
           final watchedSec = se.watchedEpisode.watchedTime;
-          final denom = _getEpisodeDenom(item.movie, se.watchedEpisode.episode.url);
+          final denom =
+              _getEpisodeDenom(item.movie, se.watchedEpisode.episode.url);
           final progress =
               watchedSec > 0 ? (watchedSec / denom).clamp(0.06, 0.99) : 0.0;
           entries.add(
@@ -412,7 +458,7 @@ class WatchedService {
             ),
           );
         }
-      } else {
+      } else if (isMovieCompleted(item)) {
         entries.add(
           WatchHistoryEntry(
             watchedMovie: item,
@@ -426,7 +472,19 @@ class WatchedService {
       }
     }
 
-    entries.sort((a, b) => b.watchedAt.compareTo(a.watchedAt));
+    entries.sort((a, b) {
+      final dateCmp = b.watchedAt.compareTo(a.watchedAt);
+      if (dateCmp != 0) return dateCmp;
+      final seA = a.seasonEpisode;
+      final seB = b.seasonEpisode;
+      if (seA != null && seB != null) {
+        final seasonCmp = seB.season.number.compareTo(seA.season.number);
+        if (seasonCmp != 0) return seasonCmp;
+        return seB.watchedEpisode.episode.number
+            .compareTo(seA.watchedEpisode.episode.number);
+      }
+      return 0;
+    });
     return entries;
   }
 
@@ -474,20 +532,21 @@ class WatchedService {
     }
   }
 
-  int markAllAsWatched(MovieDetailsModel movie) {
+  int markAllAsWatched(MovieDetailsModel movie, {int? seasonNumber}) {
     try {
       final cleanMovie = _sanitizeMovie(movie);
       if (cleanMovie.services.isEmpty) return 0;
 
       final existing = getByMovie(cleanMovie);
       final now = DateTime.now();
-      int episodeCount = 0;
+      int markedCount = 0;
 
       if (cleanMovie.isSeries &&
           cleanMovie.seasons != null &&
           cleanMovie.seasons!.isNotEmpty) {
+        final existingList = existing?.episodes ?? const <WatchedSeasonEpisode>[];
         final existingByUrl = <String, WatchedSeasonEpisode>{};
-        for (final e in existing?.episodes ?? const <WatchedSeasonEpisode>[]) {
+        for (final e in existingList) {
           existingByUrl[e.watchedEpisode.episode.url] = e;
         }
 
@@ -495,13 +554,26 @@ class WatchedService {
             cleanMovie.services.any((s) => s.service == SupportedService.docchi);
         final fallbackDur = isAnime ? 1440 : 2700;
 
-        final allEpisodes = <WatchedSeasonEpisode>[];
-        for (final season in cleanMovie.seasons!) {
+        final allEpisodes = <WatchedSeasonEpisode>[
+          if (seasonNumber != null)
+            ...existingList.where((e) => e.season.number != seasonNumber),
+        ];
+
+        final targetSeasons = List<SeasonModel>.from(cleanMovie.seasons!)
+          ..removeWhere(
+              (s) => seasonNumber != null && s.number != seasonNumber)
+          ..sort((a, b) => a.number.compareTo(b.number));
+
+        int epOffset = 0;
+        for (final season in targetSeasons) {
           final minimalSeason =
               SeasonModel(number: season.number, episodes: const []);
-          for (final ep in season.episodes) {
+          final sortedEps = List<EpisodeModel>.from(season.episodes)
+            ..sort((a, b) => a.number.compareTo(b.number));
+          for (final ep in sortedEps) {
+            markedCount++;
             final prev = existingByUrl[ep.url];
-            if (prev != null && prev.watchedEpisode.watchedTime > 0) {
+            if (prev != null && isEpisodeCompleted(cleanMovie, prev)) {
               allEpisodes.add(prev);
             } else {
               final cleanEp = EpisodeModel(
@@ -518,7 +590,7 @@ class WatchedService {
                   watchedEpisode: WatchedEpisodeModel(
                     episode: cleanEp,
                     watchedTime: dur,
-                    watchedAt: now,
+                    watchedAt: now.add(Duration(milliseconds: epOffset++)),
                   ),
                 ),
               );
@@ -526,14 +598,13 @@ class WatchedService {
           }
         }
 
-        episodeCount = allEpisodes.length;
         final lastTime = allEpisodes.isNotEmpty
             ? allEpisodes.last.watchedEpisode.watchedTime
             : fallbackDur;
         final watchedMovie = WatchedMovieModel(
           movie: cleanMovie,
           watchedTime: lastTime,
-          watchedAt: now,
+          watchedAt: now.add(Duration(milliseconds: epOffset)),
           episodes: allEpisodes,
         );
         final existingKey = getKeyByMovie(cleanMovie);
@@ -547,9 +618,8 @@ class WatchedService {
       } else {
         final dur = _durationBox?.get('m:${cleanMovie.services.first.url}') ??
             5700;
-        final time = (existing?.watchedTime ?? 0) > 0
-            ? existing!.watchedTime
-            : dur;
+        final existingTime = existing?.watchedTime ?? 0;
+        final time = existingTime >= (dur * 0.85).round() ? existingTime : dur;
         watchMovie(cleanMovie, time, notify: false);
       }
 
@@ -571,8 +641,9 @@ class WatchedService {
         settings.setWatchStatus(asMovie, WatchStatus.completed);
       }
 
+      _enforceHistoryLimit();
       _notifyListeners();
-      return episodeCount;
+      return markedCount;
     } catch (e) {
       debugPrint('Error in markAllAsWatched: $e');
       return 0;
@@ -630,7 +701,110 @@ class WatchedService {
     }
 
     _rebuildCache();
+    _enforceHistoryLimit();
     _notifyListeners();
+  }
+
+  void _enforceHistoryLimit() {
+    try {
+      final completedRefs = <_HistoryEntryRef>[];
+
+      for (final mapEntry in box.toMap().entries) {
+        final key = mapEntry.key;
+        final w = mapEntry.value;
+        if (w.movie.services.isEmpty ||
+            w.movie.services.first.url.trim().isEmpty ||
+            w.movie.services.first.title.trim().isEmpty) {
+          continue;
+        }
+        final eps = w.episodes;
+        if (eps != null && eps.isNotEmpty) {
+          for (final se in eps) {
+            if (!isEpisodeCompleted(w.movie, se)) continue;
+            completedRefs.add(
+              _HistoryEntryRef(
+                key: key,
+                watchedAt: se.watchedEpisode.watchedAt ?? w.watchedAt,
+                se: se,
+              ),
+            );
+          }
+        } else if (isMovieCompleted(w)) {
+          completedRefs.add(
+            _HistoryEntryRef(
+              key: key,
+              watchedAt: w.watchedAt,
+              se: null,
+            ),
+          );
+        }
+      }
+
+      if (completedRefs.length <= maxHistoryEntries) return;
+
+      completedRefs.sort((a, b) {
+        final dateCmp = b.watchedAt.compareTo(a.watchedAt);
+        if (dateCmp != 0) return dateCmp;
+        final seA = a.se;
+        final seB = b.se;
+        if (seA != null && seB != null) {
+          final seasonCmp = seB.season.number.compareTo(seA.season.number);
+          if (seasonCmp != 0) return seasonCmp;
+          return seB.watchedEpisode.episode.number
+              .compareTo(seA.watchedEpisode.episode.number);
+        }
+        return 0;
+      });
+
+      final keysToDelete = <dynamic>{};
+      final epsToDropByKey = <dynamic, Set<WatchedSeasonEpisode>>{};
+
+      for (final ref in completedRefs.skip(maxHistoryEntries)) {
+        if (ref.se == null) {
+          keysToDelete.add(ref.key);
+        } else {
+          epsToDropByKey
+              .putIfAbsent(ref.key, () => Set<WatchedSeasonEpisode>.identity())
+              .add(ref.se!);
+        }
+      }
+
+      for (final key in keysToDelete) {
+        final oldMovie = box.get(key);
+        if (oldMovie != null) _removeFromCache(oldMovie.movie);
+        box.delete(key);
+      }
+
+      for (final entry in epsToDropByKey.entries) {
+        if (keysToDelete.contains(entry.key)) continue;
+        final existing = box.get(entry.key);
+        if (existing == null) continue;
+        final remaining = (existing.episodes ?? const <WatchedSeasonEpisode>[])
+            .where((e) => !entry.value.contains(e))
+            .toList();
+        if (remaining.isEmpty) {
+          _removeFromCache(existing.movie);
+          box.delete(entry.key);
+        } else {
+          remaining.sort((a, b) {
+            final aDate = a.watchedEpisode.watchedAt ?? existing.watchedAt;
+            final bDate = b.watchedEpisode.watchedAt ?? existing.watchedAt;
+            return bDate.compareTo(aDate);
+          });
+          final latest = remaining.first;
+          final updated = WatchedMovieModel(
+            movie: existing.movie,
+            watchedTime: latest.watchedEpisode.watchedTime,
+            watchedAt: latest.watchedEpisode.watchedAt ?? existing.watchedAt,
+            episodes: remaining,
+          );
+          box.put(entry.key, updated);
+          _addToCache(updated);
+        }
+      }
+    } catch (e) {
+      debugPrint('Error enforcing history limit: $e');
+    }
   }
 
   void clearAllHistory() {
@@ -744,6 +918,7 @@ class WatchedService {
       _unhideFromContinueWatching(cleanMovie);
       _resumeStatusIfOnHold(watchedMovie);
       _addToCache(watchedMovie);
+      _enforceHistoryLimit();
       if (notify) _notifyListeners();
     } catch (e) {
       debugPrint('Error in watchMovie: $e');
@@ -776,15 +951,7 @@ class WatchedService {
       }
       final cleanSeason = SeasonModel(
         number: season.number,
-        episodes: season.episodes
-            .map((ep) => EpisodeModel(
-                  title: ep.title,
-                  number: ep.number,
-                  url: ep.url,
-                  videoUrls: ep.videoUrls,
-                  directUrls: null,
-                ))
-            .toList(),
+        episodes: const [],
       );
 
       final existing = getByMovie(cleanMovie);
@@ -837,9 +1004,22 @@ class WatchedService {
       _unhideFromContinueWatching(cleanMovie);
       _resumeStatusIfOnHold(watchedMovie);
       _addToCache(watchedMovie);
+      _enforceHistoryLimit();
       if (notify) _notifyListeners();
     } catch (e) {
       debugPrint('Error in watchEpisode: $e');
     }
   }
+}
+
+class _HistoryEntryRef {
+  final dynamic key;
+  final DateTime watchedAt;
+  final WatchedSeasonEpisode? se;
+
+  const _HistoryEntryRef({
+    required this.key,
+    required this.watchedAt,
+    required this.se,
+  });
 }

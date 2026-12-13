@@ -6,6 +6,7 @@ import 'package:purevideo/core/utils/device_utils.dart';
 import 'package:purevideo/data/models/watched_model.dart';
 import 'package:purevideo/di/injection_container.dart';
 import 'package:purevideo/presentation/global/widgets/poster_image.dart';
+import 'package:purevideo/presentation/global/widgets/purevideo_logo.dart';
 import 'package:purevideo/presentation/global/widgets/tv_focusable.dart';
 import 'package:purevideo/presentation/profile/widgets/profile_library_helper.dart';
 import 'package:purevideo/presentation/settings/widgets/settings_listenable.dart';
@@ -59,17 +60,6 @@ class _ProfileCategoryScreenState extends State<ProfileCategoryScreen> {
             fontSize: 21,
           ),
         ),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: Center(
-              child: WatchStatusFilterMenu(
-                selectedStatus: _statusFilter,
-                onSelected: (next) => setState(() => _statusFilter = next),
-              ),
-            ),
-          ),
-        ],
       ),
       body: SafeArea(
         top: false,
@@ -83,13 +73,7 @@ class _ProfileCategoryScreenState extends State<ProfileCategoryScreen> {
                 watchedService: watchedService,
               ).where((e) => e.mediaType == widget.mediaType).toList();
 
-              final items = _statusFilter == null
-                  ? allInCategory
-                  : allInCategory
-                      .where((e) => e.status == _statusFilter)
-                      .toList();
-
-              if (items.isEmpty) {
+              if (allInCategory.isEmpty) {
                 return Center(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -97,9 +81,7 @@ class _ProfileCategoryScreenState extends State<ProfileCategoryScreen> {
                       Icon(_emptyIcon, color: Colors.white38, size: 60),
                       const SizedBox(height: 12),
                       Text(
-                        _statusFilter == null
-                            ? 'Brak tytułów w kategorii $_title'
-                            : 'Brak tytułów ze statusem „${_statusFilter!.label}”',
+                        'Brak obejrzanych w kategorii $_title',
                         style: const TextStyle(
                             color: Colors.white70, fontSize: 15.5),
                       ),
@@ -108,67 +90,174 @@ class _ProfileCategoryScreenState extends State<ProfileCategoryScreen> {
                 );
               }
 
-              return GridView.builder(
-                padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 24),
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: crossAxisCount,
-                  childAspectRatio: 0.62,
-                  crossAxisSpacing: 10,
-                  mainAxisSpacing: 12,
-                ),
-                itemCount: items.length,
-                itemBuilder: (context, index) {
-                  final item = items[index];
-                  final movie = item.movie;
+              final items = _statusFilter == null
+                  ? allInCategory
+                  : allInCategory
+                      .where((e) => e.status == _statusFilter)
+                      .toList();
 
-                  return TvFocusable(
-                    borderRadius: BorderRadius.circular(8),
-                    onTap: () => context.pushNamed(
-                      'movie_details_plain',
-                      extra: movie,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+              final watchingCount = allInCategory
+                  .where((e) => e.status == WatchStatus.watching)
+                  .length;
+              final completedCount = allInCategory
+                  .where((e) => e.status == WatchStatus.completed)
+                  .length;
+              final onHoldCount = allInCategory
+                  .where((e) => e.status == WatchStatus.onHold)
+                  .length;
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    padding: EdgeInsets.fromLTRB(hPad, 14, hPad, 6),
+                    child: Row(
                       children: [
-                        Expanded(
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
-                            child: Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                PosterImage(
-                                  url: movie.imageUrl,
-                                  headers: movie.imageHeaders,
-                                  fallbacks: movie.fallbackPosterCandidates,
-                                  title: movie.title,
-                                ),
-                                Container(color: Colors.black26),
-                                Positioned(
-                                  top: 6,
-                                  left: 6,
-                                  child: WatchStatusBadge(status: item.status),
-                                ),
-                              ],
-                            ),
-                          ),
+                        _StatusChip(
+                          label: 'Wszystkie (${allInCategory.length})',
+                          selected: _statusFilter == null,
+                          onTap: () => setState(() => _statusFilter = null),
                         ),
-                        const SizedBox(height: 5),
-                        Text(
-                          movie.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
+                        const SizedBox(width: 8),
+                        _StatusChip(
+                          label: 'Oglądane ($watchingCount)',
+                          selected: _statusFilter == WatchStatus.watching,
+                          onTap: () => setState(
+                              () => _statusFilter = WatchStatus.watching),
+                        ),
+                        const SizedBox(width: 8),
+                        _StatusChip(
+                          label: 'Ukończone ($completedCount)',
+                          selected: _statusFilter == WatchStatus.completed,
+                          onTap: () => setState(
+                              () => _statusFilter = WatchStatus.completed),
+                        ),
+                        const SizedBox(width: 8),
+                        _StatusChip(
+                          label: 'Wstrzymane ($onHoldCount)',
+                          selected: _statusFilter == WatchStatus.onHold,
+                          onTap: () => setState(
+                              () => _statusFilter = WatchStatus.onHold),
                         ),
                       ],
                     ),
-                  );
-                },
+                  ),
+                  Expanded(
+                    child: items.isEmpty
+                        ? Center(
+                            child: Text(
+                              'Brak tytułów ze statusem „${_statusFilter?.label ?? ''}”',
+                              style: const TextStyle(
+                                  color: Colors.white54, fontSize: 14),
+                            ),
+                          )
+                        : GridView.builder(
+                            padding: EdgeInsets.fromLTRB(hPad, 10, hPad, 24),
+                            gridDelegate:
+                                SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: crossAxisCount,
+                              childAspectRatio: 0.62,
+                              crossAxisSpacing: 10,
+                              mainAxisSpacing: 12,
+                            ),
+                            itemCount: items.length,
+                            itemBuilder: (context, index) {
+                              final item = items[index];
+                              final movie = item.movie;
+
+                              return TvFocusable(
+                                borderRadius: BorderRadius.circular(8),
+                                onTap: () => context.pushNamed(
+                                  'movie_details_plain',
+                                  extra: movie,
+                                ),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Expanded(
+                                      child: ClipRRect(
+                                        borderRadius: BorderRadius.circular(8),
+                                        child: Stack(
+                                          fit: StackFit.expand,
+                                          children: [
+                                            PosterImage(
+                                              url: movie.imageUrl,
+                                              headers: movie.imageHeaders,
+                                              fallbacks:
+                                                  movie.fallbackPosterCandidates,
+                                              title: movie.title,
+                                            ),
+                                            Container(color: Colors.black26),
+                                            Positioned(
+                                              top: 6,
+                                              left: 6,
+                                              child: WatchStatusBadge(
+                                                  status: item.status),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 5),
+                                    Text(
+                                      movie.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                ],
               );
             },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StatusChip extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _StatusChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return TvFocusable(
+      borderRadius: BorderRadius.circular(999),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+        decoration: BoxDecoration(
+          color: selected ? kPureVideoRed : const Color(0xFF18181E),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: selected ? kPureVideoRed : Colors.white.withAlpha(24),
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: selected ? Colors.white : Colors.white70,
+            fontSize: 12.5,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
           ),
         ),
       ),

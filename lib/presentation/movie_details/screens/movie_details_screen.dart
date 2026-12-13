@@ -170,8 +170,10 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
     MovieDetailsModel movie,
     MovieModel movieModel,
     WatchStatus? currentStatus,
-    bool hasExplicitStatus,
-  ) {
+    bool hasExplicitStatus, {
+    int? selectedSeasonNumber,
+    bool hasMultipleSeasons = false,
+  }) {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: const Color(0xFF16161C),
@@ -219,19 +221,29 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
               icon: Icons.check_circle_outline_rounded,
               color: const Color(0xFF66BB6A),
               label: 'Ukończone',
-              subtitle: 'Zakończone w całości',
+              subtitle: (movie.isSeries &&
+                      hasMultipleSeasons &&
+                      selectedSeasonNumber != null)
+                  ? 'Oznacz Sezon $selectedSeasonNumber jako ukończony'
+                  : 'Zakończone w całości',
               selected: currentStatus == WatchStatus.completed,
               onTap: () {
                 Navigator.of(ctx).pop();
-                final count = _watchedService.markAllAsWatched(movie);
+                final count = _watchedService.markAllAsWatched(
+                  movie,
+                  seasonNumber: selectedSeasonNumber,
+                );
                 if (context.mounted) {
+                  final text = (movie.isSeries &&
+                          hasMultipleSeasons &&
+                          selectedSeasonNumber != null)
+                      ? 'Ukończono Sezon $selectedSeasonNumber ($count odc.)'
+                      : (count > 0
+                          ? 'Oznaczono jako ukończone ($count odc.)'
+                          : 'Oznaczono jako ukończone');
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
-                      content: Text(
-                        count > 0
-                            ? 'Oznaczono jako ukończone ($count odc.)'
-                            : 'Oznaczono jako ukończone',
-                      ),
+                      content: Text(text),
                       duration: const Duration(seconds: 2),
                     ),
                   );
@@ -1406,6 +1418,10 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
                                                 movieModel,
                                                 effectiveStatus,
                                                 explicitStatus != null,
+                                                selectedSeasonNumber:
+                                                    state.currentSeason?.number,
+                                                hasMultipleSeasons:
+                                                    state.seasons.length > 1,
                                               ),
                                               style: OutlinedButton.styleFrom(
                                                 backgroundColor:
@@ -1743,6 +1759,10 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
                                   movieModel,
                                   effectiveStatus,
                                   explicitStatus != null,
+                                  selectedSeasonNumber:
+                                      state.currentSeason?.number,
+                                  hasMultipleSeasons:
+                                      state.seasons.length > 1,
                                 ),
                               ),
                             ),

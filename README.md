@@ -9,15 +9,6 @@
   </p>
 </div>
 
-## Twórcy
-
-- **[majusss](https://github.com/majusss)** – pierwotny twórca projektu PureVideo  
-  Architektura bazowa, odtwarzacz, obsługa kont i historia oglądania.
-- **[xxXigmatXxx](https://github.com/xxXigmatXxx)** – twórca forka bazowego  
-  Interfejs pod telefon i Android TV, natywne resolvery w Darcie, Źródła dodatkowe, mechanizm OTA.
-- **[neronreal](https://codefloe.com/neronreal)** – twórca **PureVideo - Continued**  
-  Utrzymanie projektu, poprawki odtwarzania Byse/CDA/Vidneo, integracja Bajeczki24 i dalszy rozwój.
-
 ## Najważniejsze funkcje
 
 - Agregacja treści z wielu źródeł (Obejrzyj, Ekino, Docchi, Bajeczki24 oraz Źródła dodatkowe)
@@ -28,27 +19,36 @@
 - Lokalny cache okładek i szybkie uruchamianie
 - Powiadomienia o nowych wersjach z GitHub Releases (OTA)
 
-## Architektura
+## Twórcy
 
-### Technologie główne
-
-- **Flutter** – framework aplikacji (Android / Android TV)
-- **BLoC Pattern** – zarządzanie stanem aplikacji
-- **GetIt** – kontener dependency injection
-- **Go Router** – nawigacja między ekranami
-
-### Bazy danych i storage
-
-- **Hive** – lokalna baza NoSQL do historii oglądania i ustawień
-- **Flutter Secure Storage** – bezpieczne przechowywanie danych logowania i tokenów
-
-### Multimedia i sieć
-
-- **MediaKit** – natywny odtwarzacz wideo obsługujący HLS, DASH i bezpośrednie strumienie MP4
-- **Dio** – klient HTTP z obsługą interceptorów i ciasteczek
-- **Flutter InAppWebView** – obsługa wyzwań anty-bot i zapasowego odtwarzacza webowego
-
-### Monitoring i analityka
-
-- **Firebase Analytics** – podstawowa analityka użytkowania
-- **Firebase Crashlytics** – automatyczne raportowanie błędów
+<table>
+  <tr>
+    <td align="center" valign="top" width="33%">
+      <img src="https://images.weserv.nl/?url=https://github.com/majusss.png%3Fsize%3D200&amp;w=180&amp;h=180&amp;fit=cover&amp;mask=circle&amp;mbg=0d1117&amp;output=png" width="96" height="96" alt="majusss" />
+      <br />
+      <strong><a href="https://github.com/majusss">majusss</a></strong>
+      <br />
+      <sub><em>Pierwotny twórca projektu PureVideo</em></sub>
+      <br /><br />
+      <sub>Architektura bazowa aplikacji, wbudowany odtwarzacz, obsługa kont serwisów wideo, historia oglądania.</sub>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <img src="https://images.weserv.nl/?url=https://github.com/xxXigmatXxx.png%3Fsize%3D200&amp;w=180&amp;h=180&amp;fit=cover&amp;mask=circle&amp;mbg=0d1117&amp;output=png" width="96" height="96" alt="xxXigmatXxx" />
+      <br />
+      <strong><a href="https://github.com/xxXigmatXxx">xxXigmatXxx</a></strong>
+      <br />
+      <sub><em>Twórca forka bazowego</em></sub>
+      <br /><br />
+      <sub>Interfejs pod telefon i Android TV, natywne resolvery w Darcie, Źródła dodatkowe, mechanizm OTA.</sub>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <img src="https://images.weserv.nl/?url=https://codefloe.com/neronreal.png&amp;w=180&amp;h=180&amp;fit=cover&amp;mask=circle&amp;mbg=0d1117&amp;output=png" width="96" height="96" alt="neronreal" />
+      <br />
+      <strong><a href="https://codefloe.com/neronreal">neronreal</a></strong>
+      <br />
+      <sub><em>Twórca PureVideo - Continued</em></sub>
+      <br /><br />
+      <sub>Utrzymanie projektu, poprawki odtwarzania Byse/CDA/Vidneo, integracja Bajeczki24 i dalszy rozwój.</sub>
+    </td>
+  </tr>
+</table>

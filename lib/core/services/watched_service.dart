@@ -151,31 +151,12 @@ class WatchedService {
         if (!keepShort) {
           final eps = current.episodes;
           if (eps != null && eps.isNotEmpty) {
-            final filteredEps = eps
-                .where((se) =>
-                    se.watchedEpisode.watchedTime == 0 ||
-                    se.watchedEpisode.watchedTime >= minCleanupTestSeconds)
-                .toList();
-            final hasRealEp = filteredEps.any(
+            final hasRealEp = eps.any(
               (se) => se.watchedEpisode.watchedTime >= minCleanupTestSeconds,
             );
             if (!hasRealEp) {
               keysToDelete.add(entry.key);
               continue;
-            }
-            if (filteredEps.length != eps.length) {
-              final latest = filteredEps.reduce((a, b) {
-                final ta = a.watchedEpisode.watchedAt ?? current.watchedAt;
-                final tb = b.watchedEpisode.watchedAt ?? current.watchedAt;
-                return ta.isAfter(tb) ? a : b;
-              });
-              current = WatchedMovieModel(
-                movie: current.movie,
-                watchedTime: latest.watchedEpisode.watchedTime,
-                watchedAt: latest.watchedEpisode.watchedAt ?? current.watchedAt,
-                episodes: filteredEps,
-              );
-              changed = true;
             }
           } else if (current.watchedTime > 0 &&
               current.watchedTime < minCleanupTestSeconds) {
@@ -990,6 +971,68 @@ class WatchedService {
     if (watchedSec <= 0) return 0.0;
     final int denom = getProgressDenom(watched.movie, watched);
     return (watchedSec / denom).clamp(minClamp, maxClamp);
+  }
+
+  /// Resolves which season/episode to resume on Continue Watching and details CTA.
+  /// When the latest episode is already completed (e.g. credits), advances to the next one.
+  ({int seasonNumber, int episodeNumber, double progress})? getResumeTarget(
+    WatchedMovieModel? watched, {
+    List<SeasonModel>? seasonsOverride,
+    double minClamp = 0.06,
+    double maxClamp = 0.99,
+  }) {
+    if (watched == null) return null;
+    final lastEp = watched.lastWatchedEpisode;
+    if (lastEp == null) return null;
+
+    if (!isEpisodeCompleted(watched.movie, lastEp)) {
+      return (
+        seasonNumber: lastEp.season.number,
+        episodeNumber: lastEp.watchedEpisode.episode.number,
+        progress: getProgress(watched, minClamp: minClamp, maxClamp: maxClamp),
+      );
+    }
+
+    final seasons = seasonsOverride ?? watched.movie.seasons;
+    if (seasons != null && seasons.isNotEmpty) {
+      final sIdx =
+          seasons.indexWhere((s) => s.number == lastEp.season.number);
+      if (sIdx >= 0) {
+        final season = seasons[sIdx];
+        final epIdx = season.episodes.indexWhere((e) =>
+            e.number == lastEp.watchedEpisode.episode.number ||
+            e.url == lastEp.watchedEpisode.episode.url);
+        int? nextSeasonNum;
+        EpisodeModel? nextEp;
+        if (epIdx >= 0 && epIdx + 1 < season.episodes.length) {
+          nextSeasonNum = season.number;
+          nextEp = season.episodes[epIdx + 1];
+        } else if (sIdx + 1 < seasons.length &&
+            seasons[sIdx + 1].episodes.isNotEmpty) {
+          nextSeasonNum = seasons[sIdx + 1].number;
+          nextEp = seasons[sIdx + 1].episodes.first;
+        }
+        if (nextSeasonNum != null && nextEp != null) {
+          final existingNext = watched.getEpisodeByUrl(nextEp.url);
+          final nextSec = existingNext?.watchedTime ?? 0;
+          final nextProg = nextSec > 0
+              ? (nextSec / _getEpisodeDenom(watched.movie, nextEp.url))
+                  .clamp(minClamp, maxClamp)
+              : 0.0;
+          return (
+            seasonNumber: nextSeasonNum,
+            episodeNumber: nextEp.number,
+            progress: nextProg,
+          );
+        }
+      }
+    }
+
+    return (
+      seasonNumber: lastEp.season.number,
+      episodeNumber: lastEp.watchedEpisode.episode.number,
+      progress: getProgress(watched, minClamp: minClamp, maxClamp: maxClamp),
+    );
   }
 
   void watchMovie(

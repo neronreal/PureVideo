@@ -250,10 +250,15 @@ class _PlayerViewState extends State<PlayerView>
 
   void _showSourcesBottomSheet(
       BuildContext context, PlayerState state, PlayerBloc bloc) {
-    final sources = (state.videoSources ?? const <VideoSource>[]).where((s) => !s.host.contains('(Web)')).toList();
-    if (sources.isEmpty) return;
+    final initialSources = (state.videoSources ?? const <VideoSource>[])
+        .where((s) => !s.host.contains('(Web)'))
+        .toList();
+    if (initialSources.isEmpty) return;
 
     bloc.add(const ShowControls());
+    final videoSourceRepository = getIt<VideoSourceRepository>();
+    var displaySources = List<VideoSource>.from(initialSources);
+    var enrichStarted = false;
 
     showModalBottomSheet(
       context: context,
@@ -263,7 +268,20 @@ class _PlayerViewState extends State<PlayerView>
         borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
       ),
       builder: (ctx) {
-        return SafeArea(
+        return StatefulBuilder(
+          builder: (ctx, setModalState) {
+            if (!enrichStarted &&
+                displaySources.any((s) => s.knownQuality == null)) {
+              enrichStarted = true;
+              videoSourceRepository
+                  .enrichMissingQualities(displaySources)
+                  .then((updated) {
+                if (!ctx.mounted) return;
+                setModalState(() => displaySources = updated);
+              });
+            }
+            final sources = displaySources;
+            return SafeArea(
           child: ConstrainedBox(
             constraints: BoxConstraints(
               maxHeight: MediaQuery.of(ctx).size.height * 0.82,
@@ -413,6 +431,8 @@ class _PlayerViewState extends State<PlayerView>
               ],
             ),
           ),
+        );
+          },
         );
       },
     );

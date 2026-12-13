@@ -137,6 +137,9 @@ class VideoSourceRepository {
     _resolveService = getIt<ResolveUrlService>();
   }
 
+  Future<List<VideoSource>> enrichMissingQualities(List<VideoSource> sources) =>
+      _resolveService.enrichMissingQualities(sources);
+
   Future<MovieDetailsModel> scrapeVideoUrls(MovieDetailsModel movie) async {
     if (movie.videoUrls == null) return movie;
 

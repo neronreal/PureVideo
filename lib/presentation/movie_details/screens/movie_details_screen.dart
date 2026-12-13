@@ -340,25 +340,34 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
     final movie = state.movie!;
     if (!state.isLoaded || _hasNoSources(state)) return;
     if (movie.isSeries) {
+      int seasonIdx = state.selectedSeasonIndex;
       int epIdx = 0;
-      final lastWatched = state.watched?.lastWatchedEpisode;
-      final lastWatchedEpNum = lastWatched?.watchedEpisode.episode.number;
-      final sameSeason = lastWatched == null ||
-          state.currentSeason == null ||
-          lastWatched.season.number == state.currentSeason!.number;
-      if (sameSeason &&
-          lastWatchedEpNum != null &&
-          state.episodes.isNotEmpty) {
-        final found =
-            state.episodes.indexWhere((e) => e.number == lastWatchedEpNum);
-        if (found >= 0) epIdx = found;
+      final target = _watchedService.getResumeTarget(
+        state.watched,
+        seasonsOverride: state.seasons,
+      );
+      if (target != null && state.seasons.isNotEmpty) {
+        final foundSeasonIdx =
+            state.seasons.indexWhere((s) => s.number == target.seasonNumber);
+        if (foundSeasonIdx >= 0) {
+          seasonIdx = foundSeasonIdx;
+          final targetEps = state.seasons[foundSeasonIdx].episodes;
+          final foundEpIdx =
+              targetEps.indexWhere((e) => e.number == target.episodeNumber);
+          if (foundEpIdx >= 0) epIdx = foundEpIdx;
+        }
       }
       if (sourceIndex == null) {
-        _showEpisodeLinksBottomSheet(context, state, epIdx);
+        _showEpisodeLinksBottomSheet(
+          context,
+          state,
+          epIdx,
+          seasonIndexOverride: seasonIdx,
+        );
         return;
       }
       final qp = <String, String>{
-        'season': state.selectedSeasonIndex.toString(),
+        'season': seasonIdx.toString(),
         'episode': epIdx.toString(),
         'source': sourceIndex.toString(),
       };
@@ -589,12 +598,16 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
 
   void _showMovieLinksBottomSheet(
       BuildContext context, MovieDetailsState state) {
-    final sources = _settingsService.filterSourcesByQuality(
+    final initialSources = _settingsService.filterSourcesByQuality(
       (state.movie?.directUrls ?? const <VideoSource>[])
           .where((s) => !s.host.contains('(Web)'))
           .toList(),
     );
-    if (sources.isEmpty) return;
+    if (initialSources.isEmpty) return;
+
+    final videoSourceRepository = getIt<VideoSourceRepository>();
+    var displaySources = List<VideoSource>.from(initialSources);
+    var enrichStarted = false;
 
     showModalBottomSheet(
       context: context,
@@ -604,7 +617,20 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
       ),
       builder: (ctx) {
-        return SafeArea(
+        return StatefulBuilder(
+          builder: (ctx, setModalState) {
+            if (!enrichStarted &&
+                displaySources.any((s) => s.knownQuality == null)) {
+              enrichStarted = true;
+              videoSourceRepository
+                  .enrichMissingQualities(displaySources)
+                  .then((updated) {
+                if (!ctx.mounted) return;
+                setModalState(() => displaySources = updated);
+              });
+            }
+            final sources = displaySources;
+            return SafeArea(
           child: ConstrainedBox(
             constraints: BoxConstraints(
               maxHeight: MediaQuery.of(ctx).size.height * 0.72,
@@ -743,6 +769,8 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
             ),
           ),
         );
+          },
+        );
       },
     );
   }
@@ -750,11 +778,20 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
   Future<void> _showEpisodeLinksBottomSheet(
     BuildContext context,
     MovieDetailsState state,
-    int episodeIndex,
-  ) async {
+    int episodeIndex, {
+    int? seasonIndexOverride,
+  }) async {
     final movie = state.movie!;
-    final seasonIdx = state.selectedSeasonIndex;
-    final episode = state.episodes[episodeIndex];
+    final seasonIdx = seasonIndexOverride ?? state.selectedSeasonIndex;
+    final episodesList = (seasonIdx >= 0 && seasonIdx < state.seasons.length)
+        ? state.seasons[seasonIdx].episodes
+        : state.episodes;
+    final episode = episodesList[episodeIndex];
+    final targetSeasonNum =
+        (movie.seasons != null && seasonIdx < movie.seasons!.length)
+            ? movie.seasons![seasonIdx].number
+            : (seasonIdx + 1);
+    final targetEpNum = episode.number;
     final movieRepositories = getIt<Map<SupportedService, MovieRepository>>();
     final videoSourceRepository = getIt<VideoSourceRepository>();
 
@@ -766,13 +803,9 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
       ),
       builder: (ctx) {
-        return FutureBuilder<List<VideoSource>>(
-          future: () async {
-            final targetSeasonNum =
-                (movie.seasons != null && seasonIdx < movie.seasons!.length)
-                    ? movie.seasons![seasonIdx].number
-                    : (seasonIdx + 1);
-            final targetEpNum = episode.number;
+        List<VideoSource>? enrichedSources;
+        var enrichStarted = false;
+        final sourcesFuture = () async {
             final cached = videoSourceRepository.getCachedEpisodeSources(
               movie.title,
               targetSeasonNum,
@@ -847,9 +880,26 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
               rawSources,
             );
             return _settingsService.filterSourcesByQuality(rawSources);
-          }(),
-          builder: (ctx, snapshot) {
-            final sources = snapshot.data ?? const <VideoSource>[];
+          }();
+        return StatefulBuilder(
+          builder: (ctx, setModalState) {
+            return FutureBuilder<List<VideoSource>>(
+              future: sourcesFuture,
+              builder: (ctx, snapshot) {
+                final baseSources = snapshot.data ?? const <VideoSource>[];
+                if (snapshot.connectionState == ConnectionState.done &&
+                    baseSources.isNotEmpty &&
+                    !enrichStarted &&
+                    baseSources.any((s) => s.knownQuality == null)) {
+                  enrichStarted = true;
+                  videoSourceRepository
+                      .enrichMissingQualities(baseSources)
+                      .then((updated) {
+                    if (!ctx.mounted) return;
+                    setModalState(() => enrichedSources = updated);
+                  });
+                }
+                final sources = enrichedSources ?? baseSources;
             return SafeArea(
               child: ConstrainedBox(
                 constraints: BoxConstraints(
@@ -1030,6 +1080,8 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
             );
           },
         );
+          },
+        );
       },
     );
   }
@@ -1038,13 +1090,17 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
     final movie = state.movie!;
     final movieModel = _asMovieModel(movie);
     final watched = state.watched;
-    final lastEp = watched?.lastWatchedEpisode;
-    final int watchedSec = lastEp != null
-        ? lastEp.watchedEpisode.watchedTime
-        : (watched?.watchedTime ?? 0);
+    final resumeTarget = movie.isSeries
+        ? _watchedService.getResumeTarget(
+            watched,
+            seasonsOverride: state.seasons,
+          )
+        : null;
+    final int watchedSec = watched?.watchedTime ?? 0;
     final int denom = _watchedService.getProgressDenom(movie, watched);
-    final double progress =
-        watchedSec > 0 ? (watchedSec / denom).clamp(0.05, 0.99) : 0.0;
+    final double progress = resumeTarget != null
+        ? resumeTarget.progress
+        : (watchedSec > 0 ? (watchedSec / denom).clamp(0.05, 0.99) : 0.0);
 
     final directSources = _settingsService.filterSourcesByQuality(
       (movie.directUrls ?? const <VideoSource>[])
@@ -1883,10 +1939,13 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
   String watchedText(MovieDetailsState state) {
     if (state.watched != null) {
       if (state.movie!.isSeries) {
-        final lastEp = state.watched!.lastWatchedEpisode;
+        final target = _watchedService.getResumeTarget(
+          state.watched,
+          seasonsOverride: state.seasons,
+        );
         final sNum =
-            lastEp?.season.number ?? (state.selectedSeasonIndex + 1);
-        final eNum = lastEp?.watchedEpisode.episode.number ?? 1;
+            target?.seasonNumber ?? (state.selectedSeasonIndex + 1);
+        final eNum = target?.episodeNumber ?? 1;
         return 'Kontynuuj S$sNum:E$eNum';
       } else {
         return 'Wznów odtwarzanie';

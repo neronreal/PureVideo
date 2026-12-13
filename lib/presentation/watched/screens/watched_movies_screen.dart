@@ -147,19 +147,18 @@ class _WatchedMoviesScreenState extends State<WatchedMoviesScreen> {
           if (isWide) {
             final watchedItems = continueList.map((w) {
               final m = w.toMovieModel();
-              final lastEp = w.lastWatchedEpisode;
-              final int watchedSec = lastEp != null
-                  ? lastEp.watchedEpisode.watchedTime
-                  : w.watchedTime;
-              final double progress = _watchedService.getProgress(w);
-              final String subtitle = lastEp != null
-                  ? 'S${lastEp.season.number}:E${lastEp.watchedEpisode.episode.number}'
+              final target = _watchedService.getResumeTarget(w);
+              final int watchedSec = w.watchedTime;
+              final double progress =
+                  target?.progress ?? _watchedService.getProgress(w);
+              final String subtitle = target != null
+                  ? 'S${target.seasonNumber}:E${target.episodeNumber}'
                   : '${(watchedSec ~/ 60) > 0 ? (watchedSec ~/ 60) : 1} min';
               return TvExpandableRowItem(
                 movie: m,
                 progress: progress,
                 episodeLabel: subtitle,
-                subtitleOverride: lastEp != null
+                subtitleOverride: target != null
                     ? 'Kontynuuj odtwarzanie ($subtitle)'
                     : 'Obejrzano: $subtitle',
               );
@@ -237,13 +236,12 @@ class _WatchedMoviesScreenState extends State<WatchedMoviesScreen> {
                     (context, index) {
                       final item = continueList[index];
                       final movie = item.toMovieModel();
-                      final lastEp = item.lastWatchedEpisode;
-                      final int watchedSec = lastEp != null
-                          ? lastEp.watchedEpisode.watchedTime
-                          : item.watchedTime;
-                      final double progress = _watchedService.getProgress(item);
-                      final String subtitle = lastEp != null
-                          ? 'S${lastEp.season.number}:E${lastEp.watchedEpisode.episode.number}'
+                      final target = _watchedService.getResumeTarget(item);
+                      final int watchedSec = item.watchedTime;
+                      final double progress =
+                          target?.progress ?? _watchedService.getProgress(item);
+                      final String subtitle = target != null
+                          ? 'S${target.seasonNumber}:E${target.episodeNumber}'
                           : '${(watchedSec ~/ 60) > 0 ? (watchedSec ~/ 60) : 1} min';
                       return TvFocusable(
                         borderRadius: BorderRadius.circular(8),

@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:purevideo/core/services/settings_service.dart';
 import 'package:purevideo/core/services/watched_service.dart';
 import 'package:purevideo/core/utils/device_utils.dart';
+import 'package:purevideo/data/models/movie_model.dart';
 import 'package:purevideo/data/models/watched_model.dart';
 import 'package:purevideo/di/injection_container.dart';
 import 'package:purevideo/presentation/global/widgets/poster_image.dart';
@@ -74,7 +75,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _editProfileName() async {
-    final controller = TextEditingController(text: _settingsService.profileName);
+    final controller =
+        TextEditingController(text: _settingsService.profileName);
     final result = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -209,10 +211,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
     };
   }
 
+  void _openCategory(String typeParam) {
+    context.pushNamed(
+      'profile_category',
+      pathParameters: {'type': typeParam},
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
     final bool isWide = DeviceUtils.isWideLayout(context);
+    final double hPad = isWide ? 32 : 16;
     final int crossAxisCount =
         width > 1100 ? 6 : (width > 760 ? 5 : (width > 560 ? 4 : 3));
 
@@ -234,347 +244,310 @@ class _ProfileScreenState extends State<ProfileScreen> {
             icon: const Icon(Icons.history_rounded, color: Colors.white),
             onPressed: () => context.pushNamed('history'),
           ),
-          IconButton(
-            tooltip: 'Konta serwisów',
-            icon: const Icon(Icons.switch_account_outlined,
-                color: Colors.white),
-            onPressed: () => context.pushNamed('accounts'),
-          ),
         ],
       ),
-      body: SettingsListenable(
-        builder: (context, _, __) {
-          final myList = _settingsService.getMyList();
-          final profileName = _settingsService.profileName;
-          return StreamBuilder<List<WatchedMovieModel>>(
-            stream: _watchedService.watchedStream,
-            builder: (context, snapshot) {
-              final allWatched =
-                  (snapshot.data ?? _watchedService.getAll()).toList()
-                    ..sort((a, b) => b.watchedAt.compareTo(a.watchedAt));
-              final stats = _watchedService.getStats(allWatched);
-              final filteredWatched = _applyFilter(allWatched);
+      body: SafeArea(
+        top: false,
+        child: SettingsListenable(
+          builder: (context, _, __) {
+            final favorites = _settingsService.getFavorites();
+            final myList = _settingsService.getMyList();
+            final profileName = _settingsService.profileName;
+            return StreamBuilder<List<WatchedMovieModel>>(
+              stream: _watchedService.watchedStream,
+              builder: (context, snapshot) {
+                final allWatched =
+                    (snapshot.data ?? _watchedService.getAll()).toList()
+                      ..sort((a, b) => b.watchedAt.compareTo(a.watchedAt));
+                final stats = _watchedService.getStats(allWatched);
+                final filteredWatched = _applyFilter(allWatched);
 
-              return CustomScrollView(
-                slivers: [
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        isWide ? 32 : 16,
-                        16,
-                        isWide ? 32 : 16,
-                        8,
-                      ),
-                      child: _ProfileHeaderCard(
-                        profileName: profileName,
-                        stats: stats,
-                        myListCount: myList.length,
-                        pickingAvatar: _pickingAvatar,
-                        onTapAvatar: _showAvatarOptions,
-                        onEditName: _editProfileName,
-                        onPickGallery: _pickAvatarFromGallery,
-                        onOpenAccounts: () => context.pushNamed('accounts'),
-                      ),
-                    ),
-                  ),
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        isWide ? 32 : 16,
-                        12,
-                        isWide ? 32 : 16,
-                        4,
-                      ),
-                      child: _StatsSection(stats: stats),
-                    ),
-                  ),
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        isWide ? 32 : 16,
-                        20,
-                        isWide ? 32 : 16,
-                        10,
-                      ),
-                      child: Row(
-                        children: [
-                          const Text(
-                            'Moja lista',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          _CountBadge(count: myList.length),
-                        ],
-                      ),
-                    ),
-                  ),
-                  if (myList.isEmpty)
+                return CustomScrollView(
+                  slivers: [
                     SliverToBoxAdapter(
                       child: Padding(
-                        padding: EdgeInsets.symmetric(
-                            horizontal: isWide ? 32 : 16),
-                        child: Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF141419),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: Colors.white.withAlpha(18),
-                            ),
-                          ),
-                          child: const Text(
-                            'Brak zapisanych tytułów na Mojej liście.',
-                            style:
-                                TextStyle(color: Colors.white54, fontSize: 13),
-                          ),
+                        padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 8),
+                        child: _ProfileHeaderCard(
+                          profileName: profileName,
+                          pickingAvatar: _pickingAvatar,
+                          onTapAvatar: _showAvatarOptions,
+                          onEditName: _editProfileName,
                         ),
                       ),
-                    )
-                  else
+                    ),
                     SliverToBoxAdapter(
-                      child: SizedBox(
-                        height: 170,
-                        child: ListView.separated(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(hPad, 10, hPad, 4),
+                        child: _StatsSection(
+                          stats: stats,
+                          onTapMovies: () => _openCategory('movies'),
+                          onTapSeries: () => _openCategory('series'),
+                          onTapAnime: () => _openCategory('anime'),
+                        ),
+                      ),
+                    ),
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(hPad, 22, hPad, 10),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.favorite,
+                              color: kPureVideoRed,
+                              size: 19,
+                            ),
+                            const SizedBox(width: 8),
+                            const Text(
+                              'Ulubione',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            _CountBadge(count: favorites.length),
+                          ],
+                        ),
+                      ),
+                    ),
+                    SliverToBoxAdapter(
+                      child: _HorizontalMovieStrip(
+                        movies: favorites,
+                        horizontalPadding: hPad,
+                        emptyText:
+                            'Kliknij serduszko przy filmie lub serialu, aby dodać go do ulubionych.',
+                      ),
+                    ),
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(hPad, 22, hPad, 10),
+                        child: Row(
+                          children: [
+                            const Text(
+                              'Moja lista',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            _CountBadge(count: myList.length),
+                          ],
+                        ),
+                      ),
+                    ),
+                    SliverToBoxAdapter(
+                      child: _HorizontalMovieStrip(
+                        movies: myList,
+                        horizontalPadding: hPad,
+                        emptyText: 'Brak zapisanych tytułów na Mojej liście.',
+                      ),
+                    ),
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(hPad, 22, hPad, 10),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                const Text(
+                                  'Wszystkie obejrzane',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                _CountBadge(count: filteredWatched.length),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
+                                children: [
+                                  _FilterChipButton(
+                                    label: 'Wszystkie (${allWatched.length})',
+                                    selected:
+                                        _filter == _ProfileVideoFilter.all,
+                                    onTap: () => setState(() =>
+                                        _filter = _ProfileVideoFilter.all),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  _FilterChipButton(
+                                    label: 'Filmy (${stats.movies})',
+                                    selected:
+                                        _filter == _ProfileVideoFilter.movies,
+                                    onTap: () => setState(() =>
+                                        _filter = _ProfileVideoFilter.movies),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  _FilterChipButton(
+                                    label: 'Seriale (${stats.series})',
+                                    selected:
+                                        _filter == _ProfileVideoFilter.series,
+                                    onTap: () => setState(() =>
+                                        _filter = _ProfileVideoFilter.series),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  _FilterChipButton(
+                                    label: 'Anime (${stats.anime})',
+                                    selected:
+                                        _filter == _ProfileVideoFilter.anime,
+                                    onTap: () => setState(() =>
+                                        _filter = _ProfileVideoFilter.anime),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (filteredWatched.isEmpty)
+                      SliverToBoxAdapter(
+                        child: Padding(
                           padding: EdgeInsets.symmetric(
-                              horizontal: isWide ? 32 : 16),
-                          scrollDirection: Axis.horizontal,
-                          itemCount: myList.length,
-                          separatorBuilder: (_, __) =>
-                              const SizedBox(width: 12),
-                          itemBuilder: (context, index) {
-                            final m = myList[index];
-                            return SizedBox(
-                              width: 114,
-                              child: TvFocusable(
+                              horizontal: hPad, vertical: 12),
+                          child: Container(
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF141419),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: Colors.white.withAlpha(18),
+                              ),
+                            ),
+                            child: const Text(
+                              'Brak obejrzanych wideo w tej kategorii.',
+                              style: TextStyle(
+                                  color: Colors.white54, fontSize: 13),
+                            ),
+                          ),
+                        ),
+                      )
+                    else
+                      SliverPadding(
+                        padding: EdgeInsets.symmetric(horizontal: hPad),
+                        sliver: SliverGrid(
+                          gridDelegate:
+                              SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: crossAxisCount,
+                            childAspectRatio: 0.67,
+                            crossAxisSpacing: 10,
+                            mainAxisSpacing: 12,
+                          ),
+                          delegate: SliverChildBuilderDelegate(
+                            (context, index) {
+                              final item = filteredWatched[index];
+                              final movie = item.toMovieModel();
+                              final mediaType =
+                                  WatchedService.classifyMediaType(item.movie);
+                              final lastEp = item.lastWatchedEpisode;
+                              final int watchedSec = lastEp != null
+                                  ? lastEp.watchedEpisode.watchedTime
+                                  : item.watchedTime;
+                              final double progress =
+                                  _watchedService.getProgress(item);
+                              final String subtitle = lastEp != null
+                                  ? 'S${lastEp.season.number}:E${lastEp.watchedEpisode.episode.number}'
+                                  : '${(watchedSec ~/ 60) > 0 ? (watchedSec ~/ 60) : 1} min';
+
+                              return TvFocusable(
                                 borderRadius: BorderRadius.circular(8),
                                 onTap: () => context.pushNamed(
                                   'movie_details_plain',
-                                  extra: m,
+                                  extra: movie,
                                 ),
                                 child: ClipRRect(
                                   borderRadius: BorderRadius.circular(8),
-                                  child: PosterImage(
-                                    url: m.imageUrl,
-                                    headers: m.imageHeaders,
-                                    fallbacks: m.fallbackPosterCandidates,
-                                    title: m.title,
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      PosterImage(
+                                        url: movie.imageUrl,
+                                        headers: movie.imageHeaders,
+                                        fallbacks:
+                                            movie.fallbackPosterCandidates,
+                                        title: movie.title,
+                                      ),
+                                      Container(color: Colors.black26),
+                                      Positioned(
+                                        top: 6,
+                                        left: 6,
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 5, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: Colors.black87,
+                                            borderRadius:
+                                                BorderRadius.circular(4),
+                                          ),
+                                          child: Text(
+                                            _mediaTypeBadge(mediaType),
+                                            style: const TextStyle(
+                                              color: Colors.white70,
+                                              fontSize: 9,
+                                              fontWeight: FontWeight.w700,
+                                              letterSpacing: 0.4,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      Positioned(
+                                        left: 6,
+                                        bottom: 10,
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 6, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: Colors.black87,
+                                            borderRadius:
+                                                BorderRadius.circular(4),
+                                          ),
+                                          child: Text(
+                                            subtitle,
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 10.5,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      Positioned(
+                                        left: 0,
+                                        right: 0,
+                                        bottom: 0,
+                                        child: LinearProgressIndicator(
+                                          value: progress,
+                                          minHeight: 4,
+                                          backgroundColor: Colors.black54,
+                                          valueColor:
+                                              const AlwaysStoppedAnimation<
+                                                  Color>(kPureVideoRed),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                    ),
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        isWide ? 32 : 16,
-                        22,
-                        isWide ? 32 : 16,
-                        10,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              const Text(
-                                'Wszystkie obejrzane',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              _CountBadge(count: filteredWatched.length),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: Row(
-                              children: [
-                                _FilterChipButton(
-                                  label: 'Wszystkie (${allWatched.length})',
-                                  selected: _filter == _ProfileVideoFilter.all,
-                                  onTap: () => setState(
-                                      () => _filter = _ProfileVideoFilter.all),
-                                ),
-                                const SizedBox(width: 8),
-                                _FilterChipButton(
-                                  label: 'Filmy (${stats.movies})',
-                                  selected:
-                                      _filter == _ProfileVideoFilter.movies,
-                                  onTap: () => setState(() =>
-                                      _filter = _ProfileVideoFilter.movies),
-                                ),
-                                const SizedBox(width: 8),
-                                _FilterChipButton(
-                                  label: 'Seriale (${stats.series})',
-                                  selected:
-                                      _filter == _ProfileVideoFilter.series,
-                                  onTap: () => setState(() =>
-                                      _filter = _ProfileVideoFilter.series),
-                                ),
-                                const SizedBox(width: 8),
-                                _FilterChipButton(
-                                  label: 'Anime (${stats.anime})',
-                                  selected:
-                                      _filter == _ProfileVideoFilter.anime,
-                                  onTap: () => setState(() =>
-                                      _filter = _ProfileVideoFilter.anime),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  if (filteredWatched.isEmpty)
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(
-                            horizontal: isWide ? 32 : 16, vertical: 16),
-                        child: Container(
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF141419),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: Colors.white.withAlpha(18),
-                            ),
-                          ),
-                          child: const Text(
-                            'Brak obejrzanych wideo w tej kategorii.',
-                            style:
-                                TextStyle(color: Colors.white54, fontSize: 13),
+                              );
+                            },
+                            childCount: filteredWatched.length,
                           ),
                         ),
                       ),
-                    )
-                  else
-                    SliverPadding(
-                      padding: EdgeInsets.symmetric(
-                          horizontal: isWide ? 32 : 16),
-                      sliver: SliverGrid(
-                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: crossAxisCount,
-                          childAspectRatio: 0.67,
-                          crossAxisSpacing: 10,
-                          mainAxisSpacing: 12,
-                        ),
-                        delegate: SliverChildBuilderDelegate(
-                          (context, index) {
-                            final item = filteredWatched[index];
-                            final movie = item.toMovieModel();
-                            final mediaType =
-                                WatchedService.classifyMediaType(item.movie);
-                            final lastEp = item.lastWatchedEpisode;
-                            final int watchedSec = lastEp != null
-                                ? lastEp.watchedEpisode.watchedTime
-                                : item.watchedTime;
-                            final double progress =
-                                _watchedService.getProgress(item);
-                            final String subtitle = lastEp != null
-                                ? 'S${lastEp.season.number}:E${lastEp.watchedEpisode.episode.number}'
-                                : '${(watchedSec ~/ 60) > 0 ? (watchedSec ~/ 60) : 1} min';
-
-                            return TvFocusable(
-                              borderRadius: BorderRadius.circular(8),
-                              onTap: () => context.pushNamed(
-                                'movie_details_plain',
-                                extra: movie,
-                              ),
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(8),
-                                child: Stack(
-                                  fit: StackFit.expand,
-                                  children: [
-                                    PosterImage(
-                                      url: movie.imageUrl,
-                                      headers: movie.imageHeaders,
-                                      fallbacks: movie.fallbackPosterCandidates,
-                                      title: movie.title,
-                                    ),
-                                    Container(color: Colors.black26),
-                                    Positioned(
-                                      top: 6,
-                                      left: 6,
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 5, vertical: 2),
-                                        decoration: BoxDecoration(
-                                          color: Colors.black87,
-                                          borderRadius:
-                                              BorderRadius.circular(4),
-                                        ),
-                                        child: Text(
-                                          _mediaTypeBadge(mediaType),
-                                          style: const TextStyle(
-                                            color: Colors.white70,
-                                            fontSize: 9,
-                                            fontWeight: FontWeight.w700,
-                                            letterSpacing: 0.4,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    Positioned(
-                                      left: 6,
-                                      bottom: 10,
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 6, vertical: 2),
-                                        decoration: BoxDecoration(
-                                          color: Colors.black87,
-                                          borderRadius:
-                                              BorderRadius.circular(4),
-                                        ),
-                                        child: Text(
-                                          subtitle,
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 10.5,
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    Positioned(
-                                      left: 0,
-                                      right: 0,
-                                      bottom: 0,
-                                      child: LinearProgressIndicator(
-                                        value: progress,
-                                        minHeight: 4,
-                                        backgroundColor: Colors.black54,
-                                        valueColor:
-                                            const AlwaysStoppedAnimation<Color>(
-                                                kPureVideoRed),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            );
-                          },
-                          childCount: filteredWatched.length,
-                        ),
-                      ),
-                    ),
-                  const SliverToBoxAdapter(child: SizedBox(height: 28)),
-                ],
-              );
-            },
-          );
-        },
+                    const SliverToBoxAdapter(child: SizedBox(height: 24)),
+                  ],
+                );
+              },
+            );
+          },
+        ),
       ),
     );
   }
@@ -582,39 +555,33 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
 class _ProfileHeaderCard extends StatelessWidget {
   final String profileName;
-  final WatchedStats stats;
-  final int myListCount;
   final bool pickingAvatar;
   final VoidCallback onTapAvatar;
   final VoidCallback onEditName;
-  final VoidCallback onPickGallery;
-  final VoidCallback onOpenAccounts;
 
   const _ProfileHeaderCard({
     required this.profileName,
-    required this.stats,
-    required this.myListCount,
     required this.pickingAvatar,
     required this.onTapAvatar,
     required this.onEditName,
-    required this.onPickGallery,
-    required this.onOpenAccounts,
   });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
           colors: [Color(0xFF1A1416), Color(0xFF121217)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
         ),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: Colors.white.withAlpha(24)),
       ),
-      child: Row(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
           TvFocusable(
             borderRadius: BorderRadius.circular(999),
@@ -623,7 +590,7 @@ class _ProfileHeaderCard extends StatelessWidget {
               clipBehavior: Clip.none,
               children: [
                 ProfileAvatar(
-                  size: 76,
+                  size: 88,
                   border: Border.all(
                     color: Colors.white.withAlpha(45),
                     width: 2,
@@ -633,8 +600,8 @@ class _ProfileHeaderCard extends StatelessWidget {
                   right: -2,
                   bottom: -2,
                   child: Container(
-                    width: 26,
-                    height: 26,
+                    width: 28,
+                    height: 28,
                     decoration: BoxDecoration(
                       color: kPureVideoRed,
                       shape: BoxShape.circle,
@@ -654,122 +621,42 @@ class _ProfileHeaderCard extends StatelessWidget {
                         : const Icon(
                             Icons.camera_alt_rounded,
                             color: Colors.white,
-                            size: 13,
+                            size: 14,
                           ),
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        profileName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                        ),
+          const SizedBox(height: 12),
+          InkWell(
+            onTap: onEditName,
+            borderRadius: BorderRadius.circular(8),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      profileName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
-                    const SizedBox(width: 4),
-                    InkWell(
-                      onTap: onEditName,
-                      borderRadius: BorderRadius.circular(999),
-                      child: const Padding(
-                        padding: EdgeInsets.all(4),
-                        child: Icon(
-                          Icons.edit_outlined,
-                          size: 16,
-                          color: Colors.white60,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '${stats.totalTitles} tytułów • ${stats.episodes} odc. • $myListCount na liście',
-                  style: const TextStyle(
-                    color: Colors.white60,
-                    fontSize: 12.5,
                   ),
-                ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    TvFocusable(
-                      borderRadius: BorderRadius.circular(999),
-                      onTap: onPickGallery,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 7),
-                        decoration: BoxDecoration(
-                          color: kPureVideoRed.withAlpha(220),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.photo_library_outlined,
-                                color: Colors.white, size: 15),
-                            SizedBox(width: 6),
-                            Text(
-                              'Zmień avatar',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    TvFocusable(
-                      borderRadius: BorderRadius.circular(999),
-                      onTap: onOpenAccounts,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 7),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withAlpha(18),
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(
-                            color: Colors.white.withAlpha(28),
-                          ),
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.switch_account_outlined,
-                                color: Colors.white, size: 15),
-                            SizedBox(width: 6),
-                            Text(
-                              'Konta serwisów',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+                  const SizedBox(width: 6),
+                  const Icon(
+                    Icons.edit_outlined,
+                    size: 16,
+                    color: Colors.white54,
+                  ),
+                ],
+              ),
             ),
           ),
         ],
@@ -780,8 +667,16 @@ class _ProfileHeaderCard extends StatelessWidget {
 
 class _StatsSection extends StatelessWidget {
   final WatchedStats stats;
+  final VoidCallback onTapMovies;
+  final VoidCallback onTapSeries;
+  final VoidCallback onTapAnime;
 
-  const _StatsSection({required this.stats});
+  const _StatsSection({
+    required this.stats,
+    required this.onTapMovies,
+    required this.onTapSeries,
+    required this.onTapAnime,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -792,6 +687,7 @@ class _StatsSection extends StatelessWidget {
             icon: Icons.movie_outlined,
             label: 'Filmy',
             value: stats.movies,
+            onTap: onTapMovies,
           ),
         ),
         const SizedBox(width: 10),
@@ -800,6 +696,7 @@ class _StatsSection extends StatelessWidget {
             icon: Icons.tv_rounded,
             label: 'Seriale',
             value: stats.series,
+            onTap: onTapSeries,
           ),
         ),
         const SizedBox(width: 10),
@@ -808,6 +705,7 @@ class _StatsSection extends StatelessWidget {
             icon: Icons.auto_awesome_outlined,
             label: 'Anime',
             value: stats.anime,
+            onTap: onTapAnime,
           ),
         ),
       ],
@@ -819,44 +717,127 @@ class _StatCard extends StatelessWidget {
   final IconData icon;
   final String label;
   final int value;
+  final VoidCallback onTap;
 
   const _StatCard({
     required this.icon,
     required this.label,
     required this.value,
+    required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
-      decoration: BoxDecoration(
-        color: const Color(0xFF141419),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white.withAlpha(20)),
+    return TvFocusable(
+      borderRadius: BorderRadius.circular(14),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
+        decoration: BoxDecoration(
+          color: const Color(0xFF141419),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: Colors.white.withAlpha(20)),
+        ),
+        child: Column(
+          children: [
+            Icon(icon, color: kPureVideoRed, size: 22),
+            const SizedBox(height: 6),
+            Text(
+              '$value',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  label,
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(width: 2),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  color: Colors.white38,
+                  size: 14,
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
-      child: Column(
-        children: [
-          Icon(icon, color: kPureVideoRed, size: 22),
-          const SizedBox(height: 6),
-          Text(
-            '$value',
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 22,
-              fontWeight: FontWeight.w800,
-            ),
+    );
+  }
+}
+
+class _HorizontalMovieStrip extends StatelessWidget {
+  final List<MovieModel> movies;
+  final double horizontalPadding;
+  final String emptyText;
+
+  const _HorizontalMovieStrip({
+    required this.movies,
+    required this.horizontalPadding,
+    required this.emptyText,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (movies.isEmpty) {
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: const Color(0xFF141419),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: Colors.white.withAlpha(18)),
           ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            style: const TextStyle(
-              color: Colors.white60,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
+          child: Text(
+            emptyText,
+            style: const TextStyle(color: Colors.white54, fontSize: 13),
           ),
-        ],
+        ),
+      );
+    }
+
+    return SizedBox(
+      height: 170,
+      child: ListView.separated(
+        padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+        scrollDirection: Axis.horizontal,
+        itemCount: movies.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 12),
+        itemBuilder: (context, index) {
+          final m = movies[index];
+          return SizedBox(
+            width: 114,
+            child: TvFocusable(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () => context.pushNamed(
+                'movie_details_plain',
+                extra: m,
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: PosterImage(
+                  url: m.imageUrl,
+                  headers: m.imageHeaders,
+                  fallbacks: m.fallbackPosterCandidates,
+                  title: m.title,
+                ),
+              ),
+            ),
+          );
+        },
       ),
     );
   }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:purevideo/core/services/watched_service.dart';
 import 'package:purevideo/core/utils/global_context.dart';
 import 'package:purevideo/data/models/filmweb_model.dart';
 import 'package:purevideo/di/injection_container.dart';
@@ -19,6 +20,7 @@ import 'package:purevideo/presentation/settings/screens/theme_screen.dart';
 import 'package:purevideo/presentation/settings/screens/player_settings_screen.dart';
 import 'package:purevideo/presentation/settings/screens/extra_sources_screen.dart';
 import 'package:purevideo/presentation/profile/screens/history_screen.dart';
+import 'package:purevideo/presentation/profile/screens/profile_category_screen.dart';
 import 'package:purevideo/presentation/profile/screens/profile_screen.dart';
 
 final GoRouter router = GoRouter(
@@ -79,6 +81,21 @@ final GoRouter router = GoRouter(
       name: 'profile',
       pageBuilder: (context, state) {
         return const NoTransitionPage(child: ProfileScreen());
+      },
+    ),
+    GoRoute(
+      path: '/profile/category/:type',
+      name: 'profile_category',
+      pageBuilder: (context, state) {
+        final rawType = state.pathParameters['type'];
+        final mediaType = switch (rawType) {
+          'series' => WatchedMediaType.series,
+          'anime' => WatchedMediaType.anime,
+          _ => WatchedMediaType.movie,
+        };
+        return NoTransitionPage(
+          child: ProfileCategoryScreen(mediaType: mediaType),
+        );
       },
     ),
     GoRoute(

@@ -13,6 +13,7 @@ class SettingsService {
   static const String _isDarkModeKey = 'isDarkMode';
   static const String _isSystemBrightnessKey = 'isSystemBrightness';
   static const String _myListKey = 'myListJson';
+  static const String _favoritesKey = 'favoritesJson';
   static const String _cachedHomeMoviesKey = 'cachedHomeMoviesJson_v11';
   static const String _extraSourcesEnabledKey = 'extraSourcesEnabled';
   static const String _remoteSourcesKey = 'remoteExtraSourcesJson';
@@ -144,9 +145,9 @@ class SettingsService {
     }
   }
 
-  List<MovieModel> getMyList() {
+  List<MovieModel> _getMovieList(String key) {
     try {
-      final raw = box.get(_myListKey) as String?;
+      final raw = box.get(key) as String?;
       if (raw == null || raw.isEmpty) return [];
       final list = jsonDecode(raw) as List;
       return list
@@ -182,16 +183,16 @@ class SettingsService {
     }
   }
 
-  bool isInMyList(MovieModel movie) {
+  bool _isInMovieList(String key, MovieModel movie) {
     final urls = movie.services.map((s) => s.url).toSet();
-    return getMyList().any(
+    return _getMovieList(key).any(
       (m) =>
           m.services.any((s) => urls.contains(s.url)) || m.title == movie.title,
     );
   }
 
-  void toggleMyList(MovieModel movie) {
-    final current = getMyList();
+  void _toggleMovieInList(String key, MovieModel movie) {
+    final current = _getMovieList(key);
     final urls = movie.services.map((s) => s.url).toSet();
     final idx = current.indexWhere(
       (m) =>
@@ -215,8 +216,21 @@ class SettingsService {
                   .toList(),
             })
         .toList());
-    box.put(_myListKey, encoded);
+    box.put(key, encoded);
   }
+
+  List<MovieModel> getMyList() => _getMovieList(_myListKey);
+
+  bool isInMyList(MovieModel movie) => _isInMovieList(_myListKey, movie);
+
+  void toggleMyList(MovieModel movie) => _toggleMovieInList(_myListKey, movie);
+
+  List<MovieModel> getFavorites() => _getMovieList(_favoritesKey);
+
+  bool isFavorite(MovieModel movie) => _isInMovieList(_favoritesKey, movie);
+
+  void toggleFavorite(MovieModel movie) =>
+      _toggleMovieInList(_favoritesKey, movie);
 
 
   bool get extraSourcesEnabled =>

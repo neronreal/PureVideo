@@ -48,16 +48,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
     if (se == null) {
       return 'Obejrzano: $timeStr';
     }
-    final seasonNum = se.season.number;
-    final epNum = se.watchedEpisode.episode.number;
-    final epTitle = se.watchedEpisode.episode.title.trim();
-    final base = 'Sezon $seasonNum • Odcinek $epNum';
-    if (epTitle.isNotEmpty &&
-        epTitle.toLowerCase() != 'odcinek $epNum' &&
-        epTitle != '$epNum') {
-      return '$base — $epTitle ($timeStr)';
-    }
-    return '$base • $timeStr';
+    return 'Sezon ${se.season.number} • Odcinek ${se.watchedEpisode.episode.number} • $timeStr';
   }
 
   Future<void> _confirmRemoveEntry(WatchHistoryEntry entry) async {
@@ -163,178 +154,183 @@ class _HistoryScreenState extends State<HistoryScreen> {
           ),
         ],
       ),
-      body: StreamBuilder<List<WatchedMovieModel>>(
-        stream: _watchedService.watchedStream,
-        builder: (context, snapshot) {
-          final entries = _watchedService
-              .getWatchHistoryEntries(snapshot.data ?? _watchedService.getAll());
+      body: SafeArea(
+        top: false,
+        child: StreamBuilder<List<WatchedMovieModel>>(
+          stream: _watchedService.watchedStream,
+          builder: (context, snapshot) {
+            final entries = _watchedService.getWatchHistoryEntries(
+                snapshot.data ?? _watchedService.getAll());
 
-          if (entries.isEmpty) {
-            return Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.history_rounded,
-                    color: Colors.white38,
-                    size: 64,
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'Historia oglądania jest pusta',
-                    style: TextStyle(color: Colors.white70, fontSize: 16),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Ostatnio odtwarzane filmy i odcinki pojawią się tutaj.',
-                    style: TextStyle(
-                      color: Colors.white.withAlpha(120),
-                      fontSize: 13,
+            if (entries.isEmpty) {
+              return Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.history_rounded,
+                      color: Colors.white38,
+                      size: 64,
                     ),
-                  ),
-                ],
-              ),
-            );
-          }
-
-          return ListView.separated(
-            padding: EdgeInsets.symmetric(
-              horizontal: isWide ? 32 : 16,
-              vertical: 16,
-            ),
-            itemCount: entries.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 10),
-            itemBuilder: (context, index) {
-              final entry = entries[index];
-              final movie = entry.watchedMovie.toMovieModel();
-              return TvFocusable(
-                borderRadius: BorderRadius.circular(12),
-                onTap: () => context.pushNamed(
-                  'movie_details_plain',
-                  extra: movie,
-                ),
-                child: Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF141419),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.white.withAlpha(18)),
-                  ),
-                  child: Row(
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: SizedBox(
-                          width: 66,
-                          height: 96,
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              PosterImage(
-                                url: movie.imageUrl,
-                                headers: movie.imageHeaders,
-                                fallbacks: movie.fallbackPosterCandidates,
-                                title: movie.title,
-                              ),
-                              Positioned(
-                                left: 0,
-                                right: 0,
-                                bottom: 0,
-                                child: LinearProgressIndicator(
-                                  value: entry.progress,
-                                  minHeight: 3.5,
-                                  backgroundColor: Colors.black54,
-                                  valueColor:
-                                      const AlwaysStoppedAnimation<Color>(
-                                          kPureVideoRed),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Historia oglądania jest pusta',
+                      style: TextStyle(color: Colors.white70, fontSize: 16),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Ostatnio odtwarzane filmy i odcinki pojawią się tutaj.',
+                      style: TextStyle(
+                        color: Colors.white.withAlpha(120),
+                        fontSize: 13,
                       ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              entry.watchedMovie.movie.title,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 5),
-                            Text(
-                              _episodeSubtitle(entry),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white70,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Row(
+                    ),
+                  ],
+                ),
+              );
+            }
+
+            return ListView.separated(
+              padding: EdgeInsets.fromLTRB(
+                isWide ? 32 : 16,
+                16,
+                isWide ? 32 : 16,
+                24,
+              ),
+              itemCount: entries.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 10),
+              itemBuilder: (context, index) {
+                final entry = entries[index];
+                final movie = entry.watchedMovie.toMovieModel();
+                return TvFocusable(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => context.pushNamed(
+                    'movie_details_plain',
+                    extra: movie,
+                  ),
+                  child: Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF141419),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.white.withAlpha(18)),
+                    ),
+                    child: Row(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: SizedBox(
+                            width: 66,
+                            height: 96,
+                            child: Stack(
+                              fit: StackFit.expand,
                               children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 7, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: kPureVideoRed.withAlpha(42),
-                                    borderRadius: BorderRadius.circular(5),
-                                    border: Border.all(
-                                      color: kPureVideoRed.withAlpha(90),
-                                    ),
-                                  ),
-                                  child: Text(
-                                    _mediaLabel(entry.mediaType),
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 10.5,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
+                                PosterImage(
+                                  url: movie.imageUrl,
+                                  headers: movie.imageHeaders,
+                                  fallbacks: movie.fallbackPosterCandidates,
+                                  title: movie.title,
                                 ),
-                                const SizedBox(width: 8),
-                                Flexible(
-                                  child: Text(
-                                    _formatDate(entry.watchedAt),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Colors.white54,
-                                      fontSize: 11.5,
-                                    ),
+                                Positioned(
+                                  left: 0,
+                                  right: 0,
+                                  bottom: 0,
+                                  child: LinearProgressIndicator(
+                                    value: entry.progress,
+                                    minHeight: 3.5,
+                                    backgroundColor: Colors.black54,
+                                    valueColor:
+                                        const AlwaysStoppedAnimation<Color>(
+                                            kPureVideoRed),
                                   ),
                                 ),
                               ],
                             ),
-                          ],
+                          ),
                         ),
-                      ),
-                      IconButton(
-                        tooltip: 'Usuń z historii',
-                        icon: const Icon(
-                          Icons.close_rounded,
-                          color: Colors.white38,
-                          size: 19,
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                entry.watchedMovie.movie.title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 5),
+                              Text(
+                                _episodeSubtitle(entry),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 7, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: kPureVideoRed.withAlpha(42),
+                                      borderRadius: BorderRadius.circular(5),
+                                      border: Border.all(
+                                        color: kPureVideoRed.withAlpha(90),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      _mediaLabel(entry.mediaType),
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Flexible(
+                                    child: Text(
+                                      _formatDate(entry.watchedAt),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Colors.white54,
+                                        fontSize: 11.5,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
                         ),
-                        onPressed: () => _confirmRemoveEntry(entry),
-                      ),
-                    ],
+                        IconButton(
+                          tooltip: 'Usuń z historii',
+                          icon: const Icon(
+                            Icons.close_rounded,
+                            color: Colors.white38,
+                            size: 19,
+                          ),
+                          onPressed: () => _confirmRemoveEntry(entry),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              );
-            },
-          );
-        },
+                );
+              },
+            );
+          },
+        ),
       ),
     );
   }

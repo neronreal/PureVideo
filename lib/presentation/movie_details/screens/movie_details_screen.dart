@@ -904,6 +904,7 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
       body: SettingsListenable(
         builder: (context, box, _) {
           final inMyList = _settingsService.isInMyList(movieModel);
+          final isFavorite = _settingsService.isFavorite(movieModel);
           return CustomScrollView(
             slivers: [
               if (isWide)
@@ -1212,6 +1213,44 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
                                                 ),
                                               ),
                                             ),
+                                            OutlinedButton.icon(
+                                              onPressed: () =>
+                                                  _settingsService
+                                                      .toggleFavorite(
+                                                          movieModel),
+                                              style: OutlinedButton.styleFrom(
+                                                backgroundColor:
+                                                    const Color(0xFF1E1E1E),
+                                                foregroundColor: Colors.white,
+                                                side: const BorderSide(
+                                                    color: Colors.white24),
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                        vertical: 12,
+                                                        horizontal: 16),
+                                                shape: RoundedRectangleBorder(
+                                                  borderRadius:
+                                                      BorderRadius.circular(6),
+                                                ),
+                                              ),
+                                              icon: Icon(
+                                                isFavorite
+                                                    ? Icons.favorite
+                                                    : Icons.favorite_border,
+                                                color: isFavorite
+                                                    ? _kNetflixRed
+                                                    : Colors.white,
+                                                size: 20,
+                                              ),
+                                              label: const Text(
+                                                'Ulubione',
+                                                style: TextStyle(
+                                                  color: Colors.white,
+                                                  fontWeight: FontWeight.w700,
+                                                  fontSize: 14,
+                                                ),
+                                              ),
+                                            ),
                                           ],
                                         ),
                                       ],
@@ -1489,20 +1528,17 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
                                 label: 'Linki (${directSources.length})',
                                 onTap: () =>
                                     _showMovieLinksBottomSheet(context, state),
-                              )
-                            else
-                              _buildActionIcon(
-                                icon: Icons.thumb_up_alt_outlined,
-                                label: 'Oceń',
-                                onTap: () {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text('Dzięki za ocenę!'),
-                                      duration: Duration(seconds: 1),
-                                    ),
-                                  );
-                                },
                               ),
+                            _buildActionIcon(
+                              icon: isFavorite
+                                  ? Icons.favorite
+                                  : Icons.favorite_border,
+                              iconColor:
+                                  isFavorite ? _kNetflixRed : Colors.white,
+                              label: 'Ulubione',
+                              onTap: () =>
+                                  _settingsService.toggleFavorite(movieModel),
+                            ),
                             if (similar.isNotEmpty)
                               _buildActionIcon(
                                 icon: Icons.shuffle,
@@ -1544,6 +1580,7 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
     required IconData icon,
     required String label,
     required VoidCallback onTap,
+    Color iconColor = Colors.white,
   }) {
     return TvFocusable(
       onTap: onTap,
@@ -1554,7 +1591,7 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, color: Colors.white, size: 24),
+            Icon(icon, color: iconColor, size: 24),
             const SizedBox(height: 5),
             Text(
               label,

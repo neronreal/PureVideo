@@ -172,7 +172,10 @@ class ResolveUrlService {
   }
 
   static Future<String> _solveBysePowInParallel(
-      String nonce, int difficulty) async {
+    String nonce,
+    int difficulty, {
+    Duration timeout = const Duration(seconds: 16),
+  }) async {
     if (difficulty <= 0) return '0';
     final receivePort = ReceivePort();
     final isolates = <Isolate>[];
@@ -214,7 +217,7 @@ class ResolveUrlService {
         isolates.add(iso);
       }
       return await completer.future.timeout(
-        const Duration(seconds: 22),
+        timeout,
         onTimeout: () => '0',
       );
     } catch (_) {
@@ -622,8 +625,9 @@ class ResolveUrlService {
     HostLink link,
     String currentUrl,
     String origin,
-    Map<String, String> baseHeaders,
-  ) async {
+    Map<String, String> baseHeaders, {
+    Duration powTimeout = const Duration(seconds: 16),
+  }) async {
     try {
       final codeMatch =
           RegExp(r'/(?:e|d)/([a-zA-Z0-9_-]+)').firstMatch(currentUrl);
@@ -652,8 +656,15 @@ class ResolveUrlService {
           final diff = (capJson['pow_difficulty'] as num?)?.toInt() ?? 12;
           final powToken = (capJson['pow_token'] ?? '').toString();
           if (nonce.isNotEmpty && powToken.isNotEmpty) {
-            // Solve PoW across 4 parallel background isolates and kill remaining workers immediately once solved!
-            final solution = await _solveBysePowInParallel(nonce, diff);
+            // Solve PoW across parallel background isolates and kill remaining workers immediately once solved!
+            final solution = await _solveBysePowInParallel(
+              nonce,
+              diff,
+              timeout: powTimeout,
+            );
+            if (solution == '0' && diff > 0) {
+              return const [];
+            }
 
             final verResp = await _extDio.post<String>(
               '$origin/api/videos/$code/embed/captcha/verify',
@@ -1810,9 +1821,347 @@ class ResolveUrlService {
     }
   }
 
+  static String _qualityLabelFromHeight(int h, {String fallback = 'HD'}) {
+    if (h >= 2100) return '2160p';
+    if (h >= 1400) return '1440p';
+    if (h >= 1000) return '1080p';
+    if (h >= 700) return '720p';
+    if (h >= 460) return '480p';
+    if (h >= 340) return '360p';
+    if (h > 0) return '${h}p';
+    return fallback;
+  }
+
+  Future<List<VideoSource>> _resolvePixeldrainInDart(
+    HostLink link,
+    String currentUrl,
+  ) async {
+    try {
+      final idMatch = RegExp(
+        r'pixeldrain\.(?:com|net)/(?:u|api/file)/([a-zA-Z0-9_-]+)',
+        caseSensitive: false,
+      ).firstMatch(currentUrl);
+      final fileId = idMatch?.group(1)?.trim() ?? '';
+      if (fileId.isEmpty) return const [];
+
+      final hdrs = <String, String>{
+        'User-Agent': WebViewService.cleanUserAgent,
+        'Referer': 'https://pixeldrain.com/u/$fileId',
+        'Origin': 'https://pixeldrain.com',
+      };
+
+      final infoResp = await _extDio.get(
+        'https://pixeldrain.com/api/file/$fileId/info',
+        options: Options(
+          headers: hdrs,
+          sendTimeout: const Duration(seconds: 6),
+          receiveTimeout: const Duration(seconds: 6),
+          validateStatus: (s) => s != null && s < 500,
+        ),
+      );
+      if ((infoResp.statusCode ?? 500) >= 400) return const [];
+
+      final rawData = infoResp.data is String
+          ? jsonDecode(infoResp.data as String)
+          : infoResp.data;
+      if (rawData is! Map) return const [];
+      if (rawData['success'] == false) return const [];
+
+      final availability =
+          (rawData['availability'] ?? '').toString().trim().toLowerCase();
+      if (availability.isNotEmpty) {
+        return const [];
+      }
+
+      final mime =
+          (rawData['mime_type'] ?? '').toString().trim().toLowerCase();
+      if (mime.isNotEmpty &&
+          !mime.contains('video') &&
+          !mime.contains('matroska') &&
+          !mime.contains('mp4') &&
+          mime != 'application/octet-stream') {
+        return const [];
+      }
+
+      final fileName = (rawData['name'] ?? '').toString().toLowerCase();
+      String qual = link.quality.isNotEmpty ? link.quality : 'HD';
+      if (fileName.contains('2160') || fileName.contains('4k')) {
+        qual = '2160p';
+      } else if (fileName.contains('1440')) {
+        qual = '1440p';
+      } else if (fileName.contains('1080')) {
+        qual = '1080p';
+      } else if (fileName.contains('720')) {
+        qual = '720p';
+      } else if (fileName.contains('480')) {
+        qual = '480p';
+      }
+
+      return [
+        VideoSource(
+          url: 'https://pixeldrain.com/api/file/$fileId',
+          lang: link.lang,
+          quality: qual,
+          host: qual == 'HD' ? 'Pixeldrain' : 'Pixeldrain ($qual)',
+          headers: hdrs,
+        ),
+      ];
+    } catch (e) {
+      debugPrint('Pixeldrain resolve error ($currentUrl): $e');
+      return const [];
+    }
+  }
+
+  Future<List<VideoSource>> _resolveVkInDart(
+    HostLink link,
+    String currentUrl,
+  ) async {
+    try {
+      final parsed = Uri.tryParse(currentUrl);
+      var oid = parsed?.queryParameters['oid']?.trim() ?? '';
+      var vid = parsed?.queryParameters['id']?.trim() ?? '';
+      if (oid.isEmpty || vid.isEmpty) {
+        final pathMatch = RegExp(
+          r'video(-?\d+)_(\d+)',
+          caseSensitive: false,
+        ).firstMatch(currentUrl);
+        if (pathMatch != null) {
+          oid = pathMatch.group(1)!;
+          vid = pathMatch.group(2)!;
+        }
+      }
+      if (oid.isEmpty || vid.isEmpty) return const [];
+
+      final videoKey = '${oid}_$vid';
+      final embedUrl = currentUrl.toLowerCase().contains('video_ext.php')
+          ? currentUrl
+          : 'https://vk.com/video_ext.php?oid=$oid&id=$vid';
+
+      final pageHdrs = <String, String>{
+        'User-Agent': WebViewService.cleanUserAgent,
+        'Accept-Language': 'pl-PL,pl;q=0.9,en-US;q=0.8,en;q=0.7',
+        'Referer': 'https://docchi.pl/',
+      };
+      final streamHdrs = <String, String>{
+        'User-Agent': WebViewService.cleanUserAgent,
+        'Referer': 'https://vk.com/',
+        'Origin': 'https://vk.com',
+      };
+
+      final pageResp = await _extDio.get<String>(
+        embedUrl,
+        options: Options(
+          headers: pageHdrs,
+          validateStatus: (s) => s != null && s < 500,
+        ),
+      );
+      if ((pageResp.statusCode ?? 500) >= 400) return const [];
+      final htmlStr = pageResp.data ?? '';
+      if (htmlStr.isEmpty) return const [];
+
+      Map? filesMap;
+      final tokenMatch =
+          RegExp(r'"access_token"\s*:\s*"([^"]+)"').firstMatch(htmlStr);
+      final apiDomainMatch =
+          RegExp(r'"apiDomain"\s*:\s*"([^"]+)"').firstMatch(htmlStr);
+      final apiDomain = apiDomainMatch?.group(1)?.trim().isNotEmpty == true
+          ? apiDomainMatch!.group(1)!.trim()
+          : 'api.vk.com';
+
+      if (tokenMatch != null) {
+        final token = tokenMatch.group(1)!.trim();
+        final apiResp = await _extDio.post(
+          'https://$apiDomain/method/video.get',
+          data: {
+            'videos': videoKey,
+            'access_token': token,
+            'v': '5.291',
+            'is_embed': '1',
+          },
+          options: Options(
+            contentType: Headers.formUrlEncodedContentType,
+            headers: {
+              'User-Agent': WebViewService.cleanUserAgent,
+              'Referer': 'https://vk.com/',
+              'Origin': 'https://vk.com',
+            },
+            sendTimeout: const Duration(seconds: 7),
+            receiveTimeout: const Duration(seconds: 7),
+          ),
+        );
+        final apiJson = apiResp.data is String
+            ? jsonDecode(apiResp.data as String)
+            : apiResp.data;
+        if (apiJson is Map && apiJson['response'] is Map) {
+          final items = (apiJson['response'] as Map)['items'];
+          if (items is List && items.isNotEmpty && items.first is Map) {
+            final files = (items.first as Map)['files'];
+            if (files is Map) {
+              filesMap = files;
+            }
+          }
+        }
+      }
+
+      final entries = <({int h, int priority, VideoSource source})>[];
+      final seenUrls = <String>{};
+
+      if (filesMap != null) {
+        const mp4Heights = <String, int>{
+          'mp4_2160': 2160,
+          'mp4_1440': 1440,
+          'mp4_1080': 1080,
+          'mp4_720': 720,
+          'mp4_480': 480,
+          'mp4_360': 360,
+        };
+        for (final e in mp4Heights.entries) {
+          final u = (filesMap[e.key] ?? '').toString().trim();
+          if (u.startsWith('http') && seenUrls.add(u)) {
+            final qLabel = _qualityLabelFromHeight(e.value);
+            entries.add((
+              h: e.value,
+              priority: 2,
+              source: VideoSource(
+                url: u,
+                lang: link.lang,
+                quality: qLabel,
+                host: 'VK ($qLabel)',
+                headers: streamHdrs,
+              ),
+            ));
+          }
+        }
+
+        final hlsUrl = (filesMap['hls_ondemand'] ??
+                filesMap['hls'] ??
+                filesMap['hls_fmp4'] ??
+                '')
+            .toString()
+            .trim();
+        if (hlsUrl.startsWith('http')) {
+          bool parsedVariants = false;
+          try {
+            final m3u8Resp = await _extDio.get<String>(
+              hlsUrl,
+              options: Options(headers: streamHdrs),
+            );
+            final m3u8Body = m3u8Resp.data ?? '';
+            if (m3u8Body.contains('#EXT-X-STREAM-INF')) {
+              final masterUri = Uri.tryParse(hlsUrl);
+              final lines = m3u8Body.split(RegExp(r'\r?\n'));
+              for (int i = 0; i < lines.length; i++) {
+                final line = lines[i].trim();
+                if (!line.startsWith('#EXT-X-STREAM-INF')) continue;
+                final resMatch =
+                    RegExp(r'RESOLUTION=\d+x(\d+)').firstMatch(line);
+                final h = resMatch != null
+                    ? (int.tryParse(resMatch.group(1)!) ?? 0)
+                    : 0;
+                if (h > 0 && h < 360) continue;
+
+                String subPath = '';
+                for (int j = i + 1; j < lines.length; j++) {
+                  final next = lines[j].trim();
+                  if (next.isEmpty) continue;
+                  if (next.startsWith('#')) break;
+                  subPath = next;
+                  break;
+                }
+                if (subPath.isEmpty) continue;
+
+                final subUrl = masterUri != null
+                    ? masterUri.resolve(subPath).toString()
+                    : subPath;
+                if (subUrl.startsWith('http') && seenUrls.add(subUrl)) {
+                  parsedVariants = true;
+                  final qLabel = _qualityLabelFromHeight(h);
+                  entries.add((
+                    h: h,
+                    priority: 1,
+                    source: VideoSource(
+                      url: subUrl,
+                      lang: link.lang,
+                      quality: qLabel,
+                      host: 'VK ($qLabel)',
+                      headers: streamHdrs,
+                    ),
+                  ));
+                }
+              }
+            }
+          } catch (_) {}
+
+          if (!parsedVariants && entries.isEmpty && seenUrls.add(hlsUrl)) {
+            entries.add((
+              h: 720,
+              priority: 1,
+              source: VideoSource(
+                url: hlsUrl,
+                lang: link.lang,
+                quality: link.quality.isNotEmpty ? link.quality : 'HD',
+                host: 'VK (HLS)',
+                headers: streamHdrs,
+              ),
+            ));
+          }
+        }
+      }
+
+      if (entries.isEmpty) {
+        const legacyQuals = <String, int>{
+          'url1080': 1080,
+          'url720': 720,
+          'url480': 480,
+          'url360': 360,
+        };
+        for (final e in legacyQuals.entries) {
+          final m = RegExp('"${e.key}"\\s*:\\s*"([^"]+)"').firstMatch(htmlStr);
+          if (m == null) continue;
+          final u = m.group(1)!.replaceAll(r'\/', '/').trim();
+          if (u.startsWith('http') && seenUrls.add(u)) {
+            final qLabel = _qualityLabelFromHeight(e.value);
+            entries.add((
+              h: e.value,
+              priority: 2,
+              source: VideoSource(
+                url: u,
+                lang: link.lang,
+                quality: qLabel,
+                host: 'VK ($qLabel)',
+                headers: streamHdrs,
+              ),
+            ));
+          }
+        }
+      }
+
+      if (entries.isEmpty) return const [];
+      entries.sort((a, b) {
+        final hCmp = b.h.compareTo(a.h);
+        return hCmp != 0 ? hCmp : b.priority.compareTo(a.priority);
+      });
+
+      final out = <VideoSource>[];
+      final addedQuals = <String>{};
+      for (final e in entries) {
+        if (addedQuals.add(e.source.quality)) {
+          out.add(e.source);
+        }
+      }
+      return out;
+    } catch (e) {
+      debugPrint('VK resolve error ($currentUrl): $e');
+      return const [];
+    }
+  }
+
   Future<List<VideoSource>> _resolveDirectInDart(
-      HostLink link, String cleanedUrl,
-      {bool allowByse = true}) async {
+    HostLink link,
+    String cleanedUrl, {
+    bool allowByse = true,
+    Duration bysePowTimeout = const Duration(seconds: 16),
+  }) async {
     try {
       var currentUrl = cleanedUrl;
       if (currentUrl.toLowerCase().contains('vider.info') ||
@@ -1833,6 +2182,12 @@ class ResolveUrlService {
           lowerCur.contains('docs.google.com')) {
         return _resolveGoogleDriveInDart(link, currentUrl);
       }
+      if (lowerCur.contains('pixeldrain.')) {
+        return _resolvePixeldrainInDart(link, currentUrl);
+      }
+      if (lowerCur.contains('vk.com/') || lowerCur.contains('vkvideo.ru/')) {
+        return _resolveVkInDart(link, currentUrl);
+      }
       if (lowerCur.contains('rumble.com')) {
         return _resolveRumbleInDart(link, currentUrl);
       }
@@ -1850,6 +2205,7 @@ class ResolveUrlService {
               'Referer': '$fastOrigin/',
               'Origin': fastOrigin,
             },
+            powTimeout: bysePowTimeout,
           );
         }
         return const [];
@@ -2391,8 +2747,13 @@ class ResolveUrlService {
               html.contains('video-embed-mode') ||
               currentUrl.contains('mfw09.') ||
               currentUrl.contains('byse'))) {
-        final byseSources =
-            await _resolveByseInDart(link, currentUrl, origin, hdrs);
+        final byseSources = await _resolveByseInDart(
+          link,
+          currentUrl,
+          origin,
+          hdrs,
+          powTimeout: bysePowTimeout,
+        );
         if (byseSources.isNotEmpty) {
           return byseSources;
         }
@@ -2663,7 +3024,10 @@ class ResolveUrlService {
       if (raw.isEmpty || raw.contains('upzone.cc') || !seenUrls.add(raw)) {
         return null;
       }
-      final unwrapped = await _unwrapUrl(raw);
+      final unwrapped = await _unwrapUrl(raw).timeout(
+        const Duration(seconds: 4),
+        onTimeout: () => raw,
+      );
       if (unwrapped.isNotEmpty &&
           !unwrapped.contains('upzone.cc') &&
           !unwrapped.contains('ekino.link') &&
@@ -2675,8 +3039,20 @@ class ResolveUrlService {
     final unwrappedList = unwrappedResults.whereType<HostLink>().toList();
     if (unwrappedList.isEmpty) return [];
 
-    // Limit initial parallel Byse PoW to at most 1 link; fallback to others sequentially if the first failed
+    // Limit initial parallel Byse PoW to at most 1 link; keep per-link timeouts tight so fast hosts don't stall behind slow ones
+    final hasFastHosts = unwrappedList.any((u) {
+      final lower = u.url.toLowerCase();
+      return !lower.contains('mfw09.') && !lower.contains('byse');
+    });
+    final initialBysePowTimeout = hasFastHosts
+        ? const Duration(seconds: 5)
+        : const Duration(seconds: 16);
+    final initialByseCallTimeout = hasFastHosts
+        ? const Duration(seconds: 7)
+        : const Duration(seconds: 20);
+
     int byseCount = 0;
+    HostLink? timedOutFirstByse;
     final deferredByse = <HostLink>[];
     final dartFutures = unwrappedList.map((u) {
       final lower = u.url.toLowerCase();
@@ -2685,7 +3061,21 @@ class ResolveUrlService {
       if (isByse && !allowByse) {
         deferredByse.add(u);
       }
-      return _resolveDirectInDart(u, u.url, allowByse: allowByse);
+      final perLinkTimeout = (isByse && allowByse)
+          ? initialByseCallTimeout
+          : const Duration(seconds: 7);
+      return _resolveDirectInDart(
+        u,
+        u.url,
+        allowByse: allowByse,
+        bysePowTimeout: initialBysePowTimeout,
+      ).timeout(
+        perLinkTimeout,
+        onTimeout: () {
+          if (isByse && allowByse) timedOutFirstByse = u;
+          return const <VideoSource>[];
+        },
+      );
     }).toList();
 
     final dartResults = await Future.wait(dartFutures);
@@ -2705,20 +3095,23 @@ class ResolveUrlService {
       }
     }
 
-    if (deferredByse.isNotEmpty) {
-      final resolvedByseServices = nativeSources
-          .where((v) => v.host.toLowerCase().contains('byse'))
-          .map((v) => (v.sourceName ?? '').trim())
-          .toSet();
-
-      for (final u in deferredByse) {
+    // Only grind fallback Byse PoW sequentially if fast hosts produced ZERO working sources
+    if (nativeSources.isEmpty) {
+      final byseRetryQueue = <HostLink>[
+        if (timedOutFirstByse != null) timedOutFirstByse!,
+        ...deferredByse,
+      ];
+      for (final u in byseRetryQueue.take(2)) {
         final srcName = (u.sourceName ?? '').trim();
-        if (srcName.isEmpty
-            ? resolvedByseServices.isNotEmpty
-            : resolvedByseServices.contains(srcName)) {
-          continue;
-        }
-        final resolved = await _resolveDirectInDart(u, u.url, allowByse: true);
+        final resolved = await _resolveDirectInDart(
+          u,
+          u.url,
+          allowByse: true,
+          bysePowTimeout: const Duration(seconds: 15),
+        ).timeout(
+          const Duration(seconds: 19),
+          onTimeout: () => const <VideoSource>[],
+        );
         if (resolved.isNotEmpty) {
           nativeSources.addAll(
             srcName.isEmpty
@@ -2726,7 +3119,7 @@ class ResolveUrlService {
                 : resolved.map((v) => v.copyWith(sourceName: srcName)),
           );
           remainingUrls.remove(u);
-          resolvedByseServices.add(srcName);
+          break;
         }
       }
     }

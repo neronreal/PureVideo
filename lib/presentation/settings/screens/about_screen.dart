@@ -121,7 +121,9 @@ class _AboutScreenState extends State<AboutScreen> {
                 ),
                 const SizedBox(height: 32),
                 _buildInfoSection(context),
-                const SizedBox(height: 24),
+                const SizedBox(height: 20),
+                _buildCreatorsSection(context),
+                const SizedBox(height: 20),
                 _buildLicenseSection(context),
                 const SizedBox(height: 24),
               ],
@@ -132,7 +134,11 @@ class _AboutScreenState extends State<AboutScreen> {
     );
   }
 
-  Widget _buildInfoSection(BuildContext context) {
+  Widget _buildSectionCard(
+    BuildContext context, {
+    required String title,
+    required Widget child,
+  }) {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
 
@@ -142,62 +148,155 @@ class _AboutScreenState extends State<AboutScreen> {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'O PureVideo',
-              style: textTheme.titleLarge,
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'PureVideo to wieloplatformowa aplikacja mobilna do streamingu filmów i seriali, zbudowana przy użyciu frameworka Flutter.',
-              style: textTheme.bodyMedium,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Aplikacja agreguje treści z różnych źródeł internetowych, zapewniając bogaty wybór filmów i seriali w jednym miejscu.',
-              style: textTheme.bodyMedium,
-            ),
-          ],
+      child: SizedBox(
+        width: double.infinity,
+        child: Padding(
+          padding: const EdgeInsets.all(16.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: textTheme.titleLarge),
+              const SizedBox(height: 12),
+              child,
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildLicenseSection(BuildContext context) {
+  Widget _buildInfoSection(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
+    return _buildSectionCard(
+      context,
+      title: 'O PureVideo',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'PureVideo to wieloplatformowa aplikacja mobilna do streamingu filmów i seriali, zbudowana przy użyciu frameworka Flutter.',
+            style: textTheme.bodyMedium,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Aplikacja agreguje treści z różnych źródeł internetowych, zapewniając bogaty wybór filmów i seriali w jednym miejscu.',
+            style: textTheme.bodyMedium,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCreatorsSection(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
 
-    return Card(
-      elevation: 0,
-      color: colorScheme.surfaceContainerHighest,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
+    const creators = [
+      (
+        name: 'majusss',
+        role: 'Pierwotny twórca projektu PureVideo',
+        desc: 'Architektura bazowa, odtwarzacz, obsługa kont i historia oglądania.',
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Licencja',
-              style: textTheme.titleLarge,
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'PureVideo jest aplikacją open source udostępnioną na licencji GPL v3 (GNU General Public License version 3).',
-              style: textTheme.bodyMedium,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Kod źródłowy jest dostępny na GitHub. Możesz używać, modyfikować i rozpowszechniać tę aplikację zgodnie z warunkami licencji GPL v3.',
-              style: textTheme.bodyMedium,
+      (
+        name: 'xxXigmatXxx',
+        role: 'Twórca forka bazowego',
+        desc: 'Interfejs pod telefon i Android TV, natywne resolvery w Darcie, Źródła dodatkowe, mechanizm OTA.',
+      ),
+      (
+        name: 'neronreal',
+        role: 'Twórca PureVideo - Continued',
+        desc: 'Utrzymanie projektu, poprawki odtwarzania Byse/CDA/Vidneo, integracja Bajeczki24 i dalszy rozwój.',
+      ),
+    ];
+
+    return _buildSectionCard(
+      context,
+      title: 'Twórcy',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (int i = 0; i < creators.length; i++) ...[
+            if (i > 0)
+              Divider(
+                height: 22,
+                color: colorScheme.onSurface.withValues(alpha: 0.08),
+              ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE50914).withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    creators[i].name.substring(0, 1).toUpperCase(),
+                    style: textTheme.titleSmall?.copyWith(
+                      color: const Color(0xFFE50914),
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        creators[i].name,
+                        style: textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        creators[i].role,
+                        style: textTheme.labelMedium?.copyWith(
+                          color: const Color(0xFFE50914),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        creators[i].desc,
+                        style: textTheme.bodyMedium?.copyWith(
+                          color: colorScheme.onSurface.withValues(alpha: 0.78),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ],
-        ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLicenseSection(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
+    return _buildSectionCard(
+      context,
+      title: 'Licencja',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'PureVideo jest aplikacją open source udostępnioną na licencji GPL v3 (GNU General Public License version 3).',
+            style: textTheme.bodyMedium,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Kod źródłowy jest dostępny na GitHub. Możesz używać, modyfikować i rozpowszechniać tę aplikację zgodnie z warunkami licencji GPL v3.',
+            style: textTheme.bodyMedium,
+          ),
+        ],
       ),
     );
   }

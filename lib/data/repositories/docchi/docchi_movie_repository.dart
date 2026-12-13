@@ -93,15 +93,17 @@ class DocchiMovieRepository implements MovieRepository {
     if (h.contains('cda')) return 0;
     if (h.contains('byse') || h.contains('filemoon')) return 1;
     if (h.contains('gdrive') || h.contains('google drive')) return 2;
-    if (h.contains('rumble')) return 3;
-    if (h.contains('vidara')) return 4;
-    if (h.contains('lulustream') || h.contains('luluvdo')) return 5;
+    if (h.contains('pixeldrain')) return 3;
+    if (h == 'vk' || h.contains('vk.com') || h.contains('vkvideo')) return 4;
+    if (h.contains('rumble')) return 5;
+    if (h.contains('vidara')) return 6;
+    if (h.contains('lulustream') || h.contains('luluvdo')) return 7;
     if (h.contains('earnvids') || h.contains('vidhide') || h.contains('filelions')) {
-      return 6;
+      return 8;
     }
-    if (h.contains('dood') || h.contains('playmogo')) return 7;
-    if (h.contains('vidmoly')) return 8;
-    if (h.contains('streamtape')) return 9;
+    if (h.contains('dood') || h.contains('playmogo')) return 9;
+    if (h.contains('vidmoly')) return 10;
+    if (h.contains('streamtape')) return 11;
     return 15;
   }
 

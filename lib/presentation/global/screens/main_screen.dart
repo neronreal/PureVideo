@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:purevideo/core/services/settings_service.dart';
 import 'package:purevideo/core/services/watched_service.dart';
 import 'package:purevideo/core/utils/device_utils.dart';
 import 'package:purevideo/core/utils/tv_nav_controller.dart';
 import 'package:purevideo/di/injection_container.dart';
 import 'package:purevideo/presentation/global/widgets/purevideo_logo.dart';
 import 'package:purevideo/presentation/global/widgets/tv_focusable.dart';
+import 'package:purevideo/presentation/profile/widgets/profile_avatar.dart';
+import 'package:purevideo/presentation/settings/widgets/settings_listenable.dart';
 
 class MainScreen extends StatefulWidget {
   final StatefulNavigationShell navigationShell;
@@ -197,7 +200,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                             homeFilter: HomeTabFilter.movies),
                         onSelectMyList: () => _onSelectBranch(2),
                         onSelectSettings: () => _onSelectBranch(3),
-                        onOpenAccounts: () => context.pushNamed('accounts'),
+                        onOpenAccounts: () => context.pushNamed('profile'),
                       );
                     },
                   ),
@@ -378,31 +381,25 @@ class _TvTopNavigationBar extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Container(
-                        width: 28,
-                        height: 28,
-                        decoration: const BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: LinearGradient(
-                            colors: [kPureVideoRed, Color(0xFF7D0008)],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          ),
-                        ),
-                        child: const Icon(
-                          Icons.person_rounded,
-                          color: Colors.white,
-                          size: 16,
-                        ),
-                      ),
+                      const ProfileAvatar(size: 28),
                       const SizedBox(width: 6),
-                      const Text(
-                        'Profil',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                        ),
+                      SettingsListenable(
+                        builder: (context, _, __) {
+                          final name = getIt<SettingsService>().profileName;
+                          return ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 110),
+                            child: Text(
+                              name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          );
+                        },
                       ),
                       const SizedBox(width: 2),
                       const Icon(

@@ -19,6 +19,7 @@ import 'package:purevideo/presentation/movies/bloc/movies_bloc.dart';
 import 'package:purevideo/presentation/movies/bloc/movies_event.dart';
 import 'package:purevideo/presentation/movies/bloc/movies_state.dart';
 import 'package:purevideo/presentation/movies/widgets/tv_expandable_movie_row.dart';
+import 'package:purevideo/presentation/profile/widgets/profile_avatar.dart';
 import 'package:purevideo/presentation/settings/widgets/settings_listenable.dart';
 
 const Color _kNetflixRed = kPureVideoRed;
@@ -893,24 +894,10 @@ class _HomeScreenState extends State<HomeScreen> {
                         const SizedBox(width: 2),
                         TvFocusable(
                           borderRadius: BorderRadius.circular(999),
-                          onTap: () => context.pushNamed('accounts'),
-                          child: Container(
-                            width: 28,
-                            height: 28,
-                            margin: const EdgeInsets.only(right: 4),
-                            decoration: const BoxDecoration(
-                              shape: BoxShape.circle,
-                              gradient: LinearGradient(
-                                colors: [_kNetflixRed, Color(0xFF7D0008)],
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                              ),
-                            ),
-                            child: const Icon(
-                              Icons.person_rounded,
-                              color: Colors.white,
-                              size: 16,
-                            ),
+                          onTap: () => context.pushNamed('profile'),
+                          child: const Padding(
+                            padding: EdgeInsets.only(right: 4),
+                            child: ProfileAvatar(size: 28),
                           ),
                         ),
                       ],
@@ -1901,6 +1888,7 @@ class _HomeScreenState extends State<HomeScreen> {
       stream: _watchedService.watchedStream,
       builder: (context, snapshot) {
         final watchedList = (snapshot.data ?? _watchedService.getAll())
+            .where((w) => !_watchedService.isHiddenFromContinue(w))
             .toList()
           ..sort((a, b) => b.watchedAt.compareTo(a.watchedAt));
         if (watchedList.isEmpty) {
@@ -1947,7 +1935,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     MergeService.normalizeTitle(rowItem.movie.title),
                 orElse: () => watchedList.first,
               );
-              _watchedService.removeMovie(found.movie);
+              _watchedService.hideFromContinueWatching(found.movie);
             },
           );
         }
@@ -2025,7 +2013,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                       child: GestureDetector(
                                         onTap: () {
                                           _watchedService
-                                              .removeMovie(item.movie);
+                                              .hideFromContinueWatching(
+                                                  item.movie);
                                         },
                                         child: Container(
                                           padding: const EdgeInsets.all(3),

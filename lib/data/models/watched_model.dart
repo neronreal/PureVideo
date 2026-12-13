@@ -103,6 +103,20 @@ class WatchedMovieModel {
         ?.watchedEpisode;
   }
 
+  MovieModel toMovieModel() {
+    return MovieModel(
+      services: movie.services
+          .map((s) => ServiceMovieModel(
+                service: s.service,
+                url: s.url,
+                title: s.title,
+                imageUrl: s.imageUrl,
+                category: s.isSeries ? 'Seriale' : null,
+              ))
+          .toList(),
+    );
+  }
+
   @override
   String toString() {
     return 'WatchedMovieModel(movie: $movie, episodes: $episodes, watchedTime: $watchedTime, watchedAt: $watchedAt)';

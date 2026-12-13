@@ -18,6 +18,8 @@ import 'package:purevideo/data/models/movie_model.dart';
 import 'package:purevideo/presentation/settings/screens/theme_screen.dart';
 import 'package:purevideo/presentation/settings/screens/player_settings_screen.dart';
 import 'package:purevideo/presentation/settings/screens/extra_sources_screen.dart';
+import 'package:purevideo/presentation/profile/screens/history_screen.dart';
+import 'package:purevideo/presentation/profile/screens/profile_screen.dart';
 
 final GoRouter router = GoRouter(
   initialLocation: '/',
@@ -70,6 +72,20 @@ final GoRouter router = GoRouter(
       name: 'about',
       pageBuilder: (context, state) {
         return const NoTransitionPage(child: AboutScreen());
+      },
+    ),
+    GoRoute(
+      path: '/profile',
+      name: 'profile',
+      pageBuilder: (context, state) {
+        return const NoTransitionPage(child: ProfileScreen());
+      },
+    ),
+    GoRoute(
+      path: '/watched/history',
+      name: 'history',
+      pageBuilder: (context, state) {
+        return const NoTransitionPage(child: HistoryScreen());
       },
     ),
     GoRoute(

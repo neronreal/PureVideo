@@ -297,7 +297,7 @@ class ExtraMediaEntry {
 
 class ExtraSourcesService {
   static const String repoOwner = 'neronreal';
-  static const String repoName = 'purevideo';
+  static const String repoName = 'PureVideo-Continued';
   static const String repoBranch = 'master';
   static const String manifestPath = 'remote_sources.json';
   static const String rawManifestUrl =

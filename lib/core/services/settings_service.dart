@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:hive_flutter/adapters.dart';
@@ -27,6 +28,8 @@ class SettingsService {
   static const String _showPlayerSeekButtonsKey = 'showPlayerSeekButtons';
   static const String _showNextEpisodeButtonKey = 'showNextEpisodeButton';
   static const String _showLowQualitySourcesKey = 'showLowQualitySources';
+  static const String _profileNameKey = 'profileName';
+  static const String _profileAvatarPathKey = 'profileAvatarPath';
 
   static const MethodChannel _iconChannel = MethodChannel('purevideo/app_icon');
 
@@ -370,6 +373,44 @@ class SettingsService {
     if (showLowQualitySources || sources.isEmpty) return sources;
     final filtered = sources.where((s) => !s.isLowQuality).toList();
     return filtered.isNotEmpty ? filtered : sources;
+  }
+
+  String get profileName {
+    final raw = (box.get(_profileNameKey) as String?)?.trim();
+    if (raw == null || raw.isEmpty) return 'Mój profil';
+    return raw;
+  }
+
+  void setProfileName(String name) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      box.delete(_profileNameKey);
+    } else {
+      box.put(_profileNameKey, trimmed);
+    }
+  }
+
+  String? get profileAvatarPath {
+    final raw = (box.get(_profileAvatarPathKey) as String?)?.trim();
+    if (raw == null || raw.isEmpty) return null;
+    return raw;
+  }
+
+  Future<void> setProfileAvatarPath(String? path) async {
+    final previous = profileAvatarPath;
+    if (path == null || path.trim().isEmpty) {
+      await box.delete(_profileAvatarPathKey);
+    } else {
+      await box.put(_profileAvatarPathKey, path.trim());
+    }
+    if (previous != null && previous != path) {
+      try {
+        final prevFile = File(previous);
+        if (await prevFile.exists()) {
+          await prevFile.delete();
+        }
+      } catch (_) {}
+    }
   }
 
   ThemeMode get theme {

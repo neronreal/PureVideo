@@ -7,9 +7,46 @@ import 'package:purevideo/core/utils/supported_enum.dart';
 import 'package:purevideo/data/models/movie_model.dart';
 import 'package:purevideo/data/models/watched_model.dart';
 
+enum WatchedMediaType { movie, series, anime }
+
+class WatchedStats {
+  final int movies;
+  final int series;
+  final int anime;
+  final int episodes;
+
+  const WatchedStats({
+    required this.movies,
+    required this.series,
+    required this.anime,
+    required this.episodes,
+  });
+
+  int get totalTitles => movies + series + anime;
+}
+
+class WatchHistoryEntry {
+  final WatchedMovieModel watchedMovie;
+  final WatchedSeasonEpisode? seasonEpisode;
+  final DateTime watchedAt;
+  final int watchedTime;
+  final double progress;
+  final WatchedMediaType mediaType;
+
+  const WatchHistoryEntry({
+    required this.watchedMovie,
+    required this.seasonEpisode,
+    required this.watchedAt,
+    required this.watchedTime,
+    required this.progress,
+    required this.mediaType,
+  });
+}
+
 class WatchedService {
   late final Box<WatchedMovieModel> box;
   Box<int>? _durationBox;
+  Box<bool>? _hiddenContinueBox;
   final StreamController<List<WatchedMovieModel>> _watchedController =
       StreamController<List<WatchedMovieModel>>.broadcast();
 
@@ -50,6 +87,14 @@ class WatchedService {
       try {
         await Hive.deleteBoxFromDisk('watched_durations');
         _durationBox = await Hive.openBox<int>('watched_durations');
+      } catch (_) {}
+    }
+    try {
+      _hiddenContinueBox = await Hive.openBox<bool>('continue_hidden');
+    } catch (e) {
+      try {
+        await Hive.deleteBoxFromDisk('continue_hidden');
+        _hiddenContinueBox = await Hive.openBox<bool>('continue_hidden');
       } catch (_) {}
     }
     await _cleanupInvalidEntries();
@@ -228,6 +273,196 @@ class WatchedService {
     return watchedMovie?.getEpisodeByUrl(episode.url);
   }
 
+  Iterable<String> _continueKeysForMovie(MovieDetailsModel movie) sync* {
+    for (final service in movie.services) {
+      final url = service.url.trim();
+      if (url.isNotEmpty) yield url;
+    }
+    final normalizedTitle = movie.title.toLowerCase().trim();
+    if (normalizedTitle.isNotEmpty) {
+      yield 'title:$normalizedTitle';
+    }
+  }
+
+  bool isHiddenFromContinue(WatchedMovieModel watched) {
+    final hiddenBox = _hiddenContinueBox;
+    if (hiddenBox == null || hiddenBox.isEmpty) return false;
+    for (final key in _continueKeysForMovie(watched.movie)) {
+      if (hiddenBox.get(key) == true) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  List<WatchedMovieModel> getContinueWatching() {
+    return getAll().where((w) => !isHiddenFromContinue(w)).toList();
+  }
+
+  void hideFromContinueWatching(MovieDetailsModel movie) {
+    final hiddenBox = _hiddenContinueBox;
+    if (hiddenBox == null) return;
+    for (final key in _continueKeysForMovie(movie)) {
+      hiddenBox.put(key, true);
+    }
+    _notifyListeners();
+  }
+
+  void _unhideFromContinueWatching(MovieDetailsModel movie) {
+    final hiddenBox = _hiddenContinueBox;
+    if (hiddenBox == null || hiddenBox.isEmpty) return;
+    for (final key in _continueKeysForMovie(movie)) {
+      if (hiddenBox.containsKey(key)) {
+        hiddenBox.delete(key);
+      }
+    }
+  }
+
+  static WatchedMediaType classifyMediaType(MovieDetailsModel movie) {
+    final isAnime = movie.services.any(
+      (s) =>
+          s.service == SupportedService.docchi ||
+          s.url.toLowerCase().contains('/anime'),
+    );
+    if (isAnime) return WatchedMediaType.anime;
+    if (movie.isSeries) return WatchedMediaType.series;
+    final looksLikeSeries = movie.services.any((s) {
+      final url = s.url.toLowerCase();
+      return url.contains('/s/') ||
+          url.contains('/serie/') ||
+          url.contains('serial');
+    });
+    return looksLikeSeries ? WatchedMediaType.series : WatchedMediaType.movie;
+  }
+
+  WatchedStats getStats([List<WatchedMovieModel>? source]) {
+    final list = source ?? getAll();
+    int movies = 0;
+    int series = 0;
+    int anime = 0;
+    int episodes = 0;
+
+    for (final item in list) {
+      final type = classifyMediaType(item.movie);
+      switch (type) {
+        case WatchedMediaType.anime:
+          anime++;
+        case WatchedMediaType.series:
+          series++;
+        case WatchedMediaType.movie:
+          movies++;
+      }
+      if (item.episodes != null && item.episodes!.isNotEmpty) {
+        episodes += item.episodes!.length;
+      }
+    }
+
+    return WatchedStats(
+      movies: movies,
+      series: series,
+      anime: anime,
+      episodes: episodes,
+    );
+  }
+
+  List<WatchHistoryEntry> getWatchHistoryEntries(
+      [List<WatchedMovieModel>? source]) {
+    final list = source ?? getAll();
+    final entries = <WatchHistoryEntry>[];
+
+    for (final item in list) {
+      final mediaType = classifyMediaType(item.movie);
+      final eps = item.episodes;
+      if (eps != null && eps.isNotEmpty) {
+        for (final se in eps) {
+          final watchedSec = se.watchedEpisode.watchedTime;
+          final denom = _getEpisodeDenom(item.movie, se.watchedEpisode.episode.url);
+          final progress =
+              watchedSec > 0 ? (watchedSec / denom).clamp(0.06, 0.99) : 0.0;
+          entries.add(
+            WatchHistoryEntry(
+              watchedMovie: item,
+              seasonEpisode: se,
+              watchedAt: se.watchedEpisode.watchedAt ?? item.watchedAt,
+              watchedTime: watchedSec,
+              progress: progress,
+              mediaType: mediaType,
+            ),
+          );
+        }
+      } else {
+        entries.add(
+          WatchHistoryEntry(
+            watchedMovie: item,
+            seasonEpisode: null,
+            watchedAt: item.watchedAt,
+            watchedTime: item.watchedTime,
+            progress: getProgress(item),
+            mediaType: mediaType,
+          ),
+        );
+      }
+    }
+
+    entries.sort((a, b) => b.watchedAt.compareTo(a.watchedAt));
+    return entries;
+  }
+
+  void removeHistoryEntry(WatchHistoryEntry entry) {
+    try {
+      final se = entry.seasonEpisode;
+      if (se == null) {
+        removeMovie(entry.watchedMovie.movie);
+        return;
+      }
+
+      final existingKey = getKeyByMovie(entry.watchedMovie.movie);
+      if (existingKey == null) return;
+      final existing = box.get(existingKey);
+      if (existing == null) return;
+
+      final remainingEpisodes = (existing.episodes ?? const <WatchedSeasonEpisode>[])
+          .where((e) =>
+              e.watchedEpisode.episode.url != se.watchedEpisode.episode.url)
+          .toList();
+
+      if (remainingEpisodes.isEmpty) {
+        removeMovie(existing.movie);
+        return;
+      }
+
+      remainingEpisodes.sort((a, b) {
+        final aDate = a.watchedEpisode.watchedAt ?? existing.watchedAt;
+        final bDate = b.watchedEpisode.watchedAt ?? existing.watchedAt;
+        return bDate.compareTo(aDate);
+      });
+
+      final latest = remainingEpisodes.first;
+      final updated = WatchedMovieModel(
+        movie: existing.movie,
+        watchedTime: latest.watchedEpisode.watchedTime,
+        watchedAt: latest.watchedEpisode.watchedAt ?? existing.watchedAt,
+        episodes: remainingEpisodes,
+      );
+      box.put(existingKey, updated);
+      _addToCache(updated);
+      _notifyListeners();
+    } catch (e) {
+      debugPrint('Error removing history entry: $e');
+    }
+  }
+
+  void clearAllHistory() {
+    try {
+      box.clear();
+      _urlCache.clear();
+      _hiddenContinueBox?.clear();
+      _notifyListeners();
+    } catch (e) {
+      debugPrint('Error clearing watched history: $e');
+    }
+  }
+
   void removeMovie(MovieDetailsModel movie) {
     try {
       final existingKey = getKeyByMovie(movie);
@@ -237,11 +472,20 @@ class WatchedService {
           _removeFromCache(oldMovie.movie);
         }
         box.delete(existingKey);
+        _unhideFromContinueWatching(movie);
         _notifyListeners();
       }
     } catch (e) {
       debugPrint('Error removing watched movie: $e');
     }
+  }
+
+  int _getEpisodeDenom(MovieDetailsModel movie, String episodeUrl) {
+    final saved = _durationBox?.get('e:$episodeUrl');
+    if (saved != null && saved > 0) return saved;
+    final isAnime =
+        movie.services.any((s) => s.service == SupportedService.docchi);
+    return isAnime ? 1440 : 2700;
   }
 
   int getProgressDenom(MovieDetailsModel movie, WatchedMovieModel? watched) {
@@ -307,6 +551,7 @@ class WatchedService {
       } else {
         box.add(watchedMovie);
       }
+      _unhideFromContinueWatching(cleanMovie);
       _addToCache(watchedMovie);
       if (notify) _notifyListeners();
     } catch (e) {
@@ -398,6 +643,7 @@ class WatchedService {
       } else {
         box.add(watchedMovie);
       }
+      _unhideFromContinueWatching(cleanMovie);
       _addToCache(watchedMovie);
       if (notify) _notifyListeners();
     } catch (e) {

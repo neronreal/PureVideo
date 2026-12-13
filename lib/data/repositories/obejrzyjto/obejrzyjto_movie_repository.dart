@@ -295,7 +295,7 @@ class ObejrzyjtoMovieRepository implements MovieRepository {
       url: url,
       title: title,
       description: description,
-      imageUrl: (details['poster'] as String?)?.trim() ?? '',
+      imageUrl: normalizeObejrzyjPoster(details['poster']),
       isSeries: details['is_series']?.toString() == 'true',
       videoUrls: videoUrls,
     );
@@ -436,17 +436,9 @@ class ObejrzyjtoMovieRepository implements MovieRepository {
 
   ServiceMovieModel? _parseMovie(Map<String, dynamic> data, String? category) {
     final name = (data['name'] as String?)?.trim();
-    var poster = (data['poster'] as String?)?.trim();
-    if (poster != null && poster.isNotEmpty) {
-      if (poster.startsWith('//')) {
-        poster = 'https:$poster';
-      } else if (poster.startsWith('/')) {
-        poster = '${SupportedService.obejrzyjto.baseUrl}$poster';
-      }
-      poster = MovieModel.normalizePosterUrl(poster);
-    }
+    final poster = normalizeObejrzyjPoster(data['poster']);
 
-    if (name == null || name.isEmpty || poster == null || poster.isEmpty) {
+    if (name == null || name.isEmpty || poster.isEmpty) {
       return null;
     }
 

@@ -501,38 +501,6 @@ class ResolveUrlService {
     return u;
   }
 
-  String _rot13(String s) {
-    final codes = s.codeUnits.map((c) {
-      if (c >= 65 && c <= 90) return ((c - 65 + 13) % 26) + 65;
-      if (c >= 97 && c <= 122) return ((c - 97 + 13) % 26) + 97;
-      return c;
-    });
-    return String.fromCharCodes(codes);
-  }
-
-  Map<String, dynamic>? _voeDecode(String ct) {
-    try {
-      var txt = _rot13(ct);
-      for (final pat in [r'@$', '^^', '~@', '%?', '*~', '!!', '#&']) {
-        txt = txt.replaceAll(pat, '_');
-      }
-      txt = txt.split('_').join('');
-      var b64 = txt.replaceAll('-', '+').replaceAll('_', '/');
-      var pad = (4 - b64.length % 4) % 4;
-      var step3 =
-          utf8.decode(base64Decode(b64 + ('=' * pad)), allowMalformed: true);
-      var step4 = String.fromCharCodes(step3.codeUnits.map((c) => c - 3));
-      var step5 = step4.split('').reversed.join('');
-      var b64_2 = step5.replaceAll('-', '+').replaceAll('_', '/');
-      var pad2 = (4 - b64_2.length % 4) % 4;
-      var finalJson = utf8.decode(base64Decode(b64_2 + ('=' * pad2)),
-          allowMalformed: true);
-      final parsed = jsonDecode(finalJson);
-      if (parsed is Map<String, dynamic>) return parsed;
-    } catch (_) {}
-    return null;
-  }
-
   List<String> _unpackAllJsPackers(String html) {
     final results = <String>[];
     int searchFrom = 0;
@@ -1560,17 +1528,26 @@ class ResolveUrlService {
 
         if (tag == 'moov') {
           final readLen = sz < 131072 ? sz : 131072;
-          final mr = await _extDio.get(
-            url,
-            options: Options(
-              headers: {...hdrs, 'Range': 'bytes=$pos-${pos + readLen - 1}'},
-              responseType: ResponseType.bytes,
-              receiveTimeout: const Duration(seconds: 5),
-              validateStatus: (s) => s != null && s < 500,
-            ),
-          );
-          if (mr.statusCode != 206 || mr.data is! List<int>) break;
-          final moov = Uint8List.fromList(mr.data as List<int>);
+          Uint8List? moov;
+          if (initialBytes != null && pos + readLen <= initialBytes.length) {
+            moov = Uint8List.sublistView(initialBytes, pos, pos + readLen);
+          } else {
+            final mr = await _extDio.get(
+              url,
+              options: Options(
+                headers: {...hdrs, 'Range': 'bytes=$pos-${pos + readLen - 1}'},
+                responseType: ResponseType.bytes,
+                receiveTimeout: const Duration(seconds: 4),
+                validateStatus: (s) => s != null && s < 500,
+              ),
+            );
+            if (mr.statusCode == 206 && mr.data is List<int>) {
+              moov = Uint8List.fromList(mr.data as List<int>);
+            }
+          }
+          if (moov == null) break;
+          int bestW = 0;
+          int bestH = 0;
           for (var p = 0; p + 8 <= moov.length; p++) {
             if (moov[p] == 0x74 &&
                 moov[p + 1] == 0x6B &&
@@ -1584,14 +1561,15 @@ class ResolveUrlService {
               final w = dim.getUint32(0, Endian.big) >> 16;
               final h = dim.getUint32(4, Endian.big) >> 16;
               if (w >= 160 && h >= 120 && w <= 8192 && h <= 4320) {
-                if (w >= 3800 || h >= 2100) return '2160p';
-                if (w >= 1900 || h >= 1000) return '1080p';
-                if (w >= 1200 || h >= 700) return '720p';
-                if (w >= 840 || h >= 460) return '480p';
-                if (w >= 600 || h >= 340) return '360p';
-                return '${h}p';
+                if (w * h > bestW * bestH) {
+                  bestW = w;
+                  bestH = h;
+                }
               }
             }
+          }
+          if (bestW > 0 && bestH > 0) {
+            return _qualityLabelFromDims(bestW, bestH);
           }
           break;
         }
@@ -1821,15 +1799,154 @@ class ResolveUrlService {
     }
   }
 
-  static String _qualityLabelFromHeight(int h, {String fallback = 'HD'}) {
-    if (h >= 2100) return '2160p';
-    if (h >= 1400) return '1440p';
-    if (h >= 1000) return '1080p';
-    if (h >= 700) return '720p';
-    if (h >= 460) return '480p';
-    if (h >= 340) return '360p';
+  static String _qualityLabelFromDims(
+    int w,
+    int h, {
+    String fallback = 'HD',
+  }) {
+    if (w >= 3800 || h >= 2100) return '2160p';
+    if (w >= 2500 || h >= 1400) return '1440p';
+    if (w >= 1900 || h >= 1000) return '1080p';
+    if (h >= 880 && h < 1000 && w < 1900) return '900p';
+    if (w >= 1200 || h >= 700) return '720p';
+    if (w >= 800 || h >= 460) return '480p';
+    if (w >= 600 || h >= 340) return '360p';
     if (h > 0) return '${h}p';
     return fallback;
+  }
+
+  static String _qualityLabelFromHeight(int h, {String fallback = 'HD'}) =>
+      _qualityLabelFromDims(0, h, fallback: fallback);
+
+  static String? _parseM3u8BestQuality(String body) {
+    if (!body.contains('#EXTM3U')) return null;
+    int bestW = 0;
+    int bestH = 0;
+    for (final m
+        in RegExp(r'RESOLUTION=(\d{3,4})x(\d{3,4})').allMatches(body)) {
+      final w = int.tryParse(m.group(1)!) ?? 0;
+      final h = int.tryParse(m.group(2)!) ?? 0;
+      if (w * h > bestW * bestH && h >= 120) {
+        bestW = w;
+        bestH = h;
+      }
+    }
+    if (bestW > 0 && bestH > 0) {
+      return _qualityLabelFromDims(bestW, bestH);
+    }
+
+    int bestTagH = 0;
+    for (final m
+        in RegExp(r'\b(2160|1440|1080|900|720|480|360)p\b', caseSensitive: false)
+            .allMatches(body)) {
+      final h = int.tryParse(m.group(1)!) ?? 0;
+      if (h > bestTagH) bestTagH = h;
+    }
+    if (bestTagH > 0) {
+      return '${bestTagH}p';
+    }
+    return null;
+  }
+
+  static String? _parseMkvResolution(Uint8List bytes) {
+    if (bytes.length < 16 ||
+        bytes[0] != 0x1A ||
+        bytes[1] != 0x45 ||
+        bytes[2] != 0xDF ||
+        bytes[3] != 0xA3) {
+      return null;
+    }
+    for (var i = 4; i + 10 < bytes.length; i++) {
+      if (bytes[i] == 0xB0 && bytes[i + 1] == 0x82) {
+        final w = (bytes[i + 2] << 8) | bytes[i + 3];
+        if (w < 160 || w > 8192) continue;
+        for (var j = i + 4; j + 4 < bytes.length && j < i + 16; j++) {
+          if (bytes[j] == 0xBA && bytes[j + 1] == 0x82) {
+            final h = (bytes[j + 2] << 8) | bytes[j + 3];
+            if (h >= 120 && h <= 4320) {
+              return _qualityLabelFromDims(w, h);
+            }
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  Future<VideoSource> _probeSourceQuality(VideoSource s) async {
+    try {
+      if (s.knownQuality != null) return s;
+      final hdrs = <String, String>{
+        'User-Agent': WebViewService.cleanUserAgent,
+        if (s.headers != null) ...s.headers!,
+      };
+      final lowerUrl = s.url.toLowerCase();
+
+      if (lowerUrl.contains('.m3u8')) {
+        final r = await _extDio.get<String>(
+          s.url,
+          options: Options(
+            headers: hdrs,
+            responseType: ResponseType.plain,
+            connectTimeout: const Duration(seconds: 3),
+            receiveTimeout: const Duration(seconds: 3),
+            validateStatus: (st) => st != null && st < 500,
+          ),
+        );
+        final qual = _parseM3u8BestQuality(r.data ?? '');
+        if (qual != null) return s.copyWith(quality: qual);
+        return s;
+      }
+
+      final r = await _extDio.get(
+        s.url,
+        options: Options(
+          headers: {...hdrs, 'Range': 'bytes=0-65535'},
+          responseType: ResponseType.bytes,
+          connectTimeout: const Duration(seconds: 3),
+          receiveTimeout: const Duration(seconds: 3),
+          validateStatus: (st) => st != null && st < 500,
+        ),
+      );
+      if ((r.statusCode ?? 500) >= 400 || r.data is! List<int>) return s;
+      final bytes = Uint8List.fromList(r.data as List<int>);
+      if (bytes.isEmpty) return s;
+
+      if (bytes.length >= 7 &&
+          bytes[0] == 0x23 &&
+          bytes[1] == 0x45 &&
+          bytes[2] == 0x58 &&
+          bytes[3] == 0x54) {
+        final text = utf8.decode(bytes, allowMalformed: true);
+        final qual = _parseM3u8BestQuality(text);
+        if (qual != null) return s.copyWith(quality: qual);
+        return s;
+      }
+
+      final mkvQual = _parseMkvResolution(bytes);
+      if (mkvQual != null) return s.copyWith(quality: mkvQual);
+
+      final mp4Qual = await _probeMp4Resolution(
+        s.url,
+        hdrs,
+        initialBytes: bytes,
+      );
+      if (mp4Qual != null) return s.copyWith(quality: mp4Qual);
+    } catch (_) {}
+    return s;
+  }
+
+  Future<List<VideoSource>> _enrichMissingQualities(
+    List<VideoSource> sources,
+  ) async {
+    if (sources.isEmpty) return sources;
+    return Future.wait(sources.map((s) {
+      if (s.knownQuality != null) return Future.value(s);
+      return _probeSourceQuality(s).timeout(
+        const Duration(seconds: 4),
+        onTimeout: () => s,
+      );
+    }));
   }
 
   Future<List<VideoSource>> _resolvePixeldrainInDart(
@@ -2174,6 +2291,7 @@ class ResolveUrlService {
           lowerCur.contains('mp4upload.') ||
           lowerCur.contains('yourupload.') ||
           lowerCur.contains('nanasubs.') ||
+          lowerCur.contains('voe.') ||
           lowerCur.contains('mega.nz') ||
           lowerCur.contains('mega.co.nz')) {
         return const [];
@@ -2234,9 +2352,9 @@ class ResolveUrlService {
       if (html.isEmpty) return const [];
 
       final parsedUri = Uri.tryParse(currentUrl);
-      final origin = parsedUri != null
+      final origin = (parsedUri != null && parsedUri.host.isNotEmpty)
           ? '${parsedUri.scheme}://${parsedUri.host}'
-          : 'https://voe.sx';
+          : '';
       final hdrs = <String, String>{
         'User-Agent':
             'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
@@ -2759,74 +2877,7 @@ class ResolveUrlService {
         }
       }
 
-      // 1. VOE: application/json script block
-      final jsonScriptMatches = RegExp(
-        r'''<script[^>]*type=["']application/json["'][^>]*>([\s\S]*?)</script>''',
-        caseSensitive: false,
-      ).allMatches(html);
-      for (final m in jsonScriptMatches) {
-        final body = (m.group(1) ?? '').trim();
-        if (body.startsWith('[') && body.endsWith(']')) {
-          try {
-            final arr = jsonDecode(body);
-            if (arr is List && arr.isNotEmpty && arr[0] is String) {
-              final decoded = _voeDecode(arr[0] as String);
-              if (decoded != null) {
-                final src = decoded['source']?.toString();
-                if (src != null && src.startsWith('http')) {
-                  return [
-                    VideoSource(
-                      url: src,
-                      lang: link.lang,
-                      quality: link.quality,
-                      host: 'VOE',
-                      headers: hdrs,
-                    )
-                  ];
-                }
-                final dc = decoded['direct_access_url']?.toString();
-                if (dc != null && dc.startsWith('http')) {
-                  return [
-                    VideoSource(
-                      url: dc,
-                      lang: link.lang,
-                      quality: link.quality,
-                      host: 'VOE',
-                      headers: hdrs,
-                    )
-                  ];
-                }
-              }
-            }
-          } catch (_) {}
-        }
-      }
-
-      // 2. VOE: hls / mp4 in HTML
-      final hlsMatch = RegExp(
-        r'''["'](?:hls|mp4)["']\s*:\s*["']([^"']+)["']''',
-      ).firstMatch(html);
-      if (hlsMatch != null) {
-        var sUrl = hlsMatch.group(1)!;
-        if (!sUrl.startsWith('http')) {
-          try {
-            sUrl = utf8.decode(base64Decode(sUrl), allowMalformed: true);
-          } catch (_) {}
-        }
-        if (sUrl.startsWith('http')) {
-          return [
-            VideoSource(
-              url: sUrl,
-              lang: link.lang,
-              quality: link.quality,
-              host: 'VOE',
-              headers: hdrs,
-            )
-          ];
-        }
-      }
-
-      // 3. JS Packer (shvid, vidmoly, filelions, earnvids, streamwish, mixdrop, luluvdo/lulustream, vtube)
+      // 1. JS Packer (shvid, vidmoly, filelions, earnvids, streamwish, mixdrop, luluvdo/lulustream, vtube)
       if (html.contains('eval(function(p,a,c,k,e,')) {
         for (final unpacked in _unpackAllJsPackers(html)) {
           final mdMatch = RegExp(
@@ -2973,9 +3024,11 @@ class ResolveUrlService {
     if (isHevc) {
       return (q.contains('1080') || q.contains('fhd')) ? 1180 : 1150;
     }
+    if (q.contains('1440') || q.contains('2k')) return 1440;
     if (q.contains('1080') || q.contains('fhd') || q.contains('fullhd')) {
       return 1080;
     }
+    if (q.contains('900')) return 900;
     if (q.contains('720')) return 720;
     if (q.contains('480')) return 480;
     if (q.contains('360')) return 360;
@@ -3181,7 +3234,8 @@ class ResolveUrlService {
 
     final filtered =
         nativeSources.where((s) => !s.host.contains('(Web)')).toList();
-    return sortByQuality(filtered);
+    final enriched = await _enrichMissingQualities(filtered);
+    return sortByQuality(enriched);
   }
 
   Future<bool> _waitForServer() async {

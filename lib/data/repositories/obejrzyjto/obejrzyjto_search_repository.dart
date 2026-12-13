@@ -84,12 +84,11 @@ class ObejrzyjtoSearchRepository extends SearchRepository {
       }
 
       final title = (movieData['name'] as String?)?.trim();
-      final imageUrl = (movieData['poster'] as String?)?.trim();
+      final imageUrl = normalizeObejrzyjPoster(movieData['poster']);
       final titleId = movieData['id'];
 
       if (title == null ||
           title.isEmpty ||
-          imageUrl == null ||
           imageUrl.isEmpty ||
           titleId == null) {
         return null;

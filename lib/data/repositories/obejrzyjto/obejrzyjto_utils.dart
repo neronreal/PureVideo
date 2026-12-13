@@ -1,4 +1,18 @@
 import 'dart:convert';
+import 'package:purevideo/core/utils/supported_enum.dart';
+import 'package:purevideo/data/models/movie_model.dart';
+
+String normalizeObejrzyjPoster(dynamic raw) {
+  var poster = (raw ?? '').toString().trim();
+  if (poster.isEmpty || poster.startsWith('data:')) return '';
+  if (poster.startsWith('//')) {
+    poster = 'https:$poster';
+  } else if (!poster.startsWith('http://') && !poster.startsWith('https://')) {
+    final path = poster.startsWith('/') ? poster : '/$poster';
+    poster = '${SupportedService.obejrzyjto.baseUrl}$path';
+  }
+  return MovieModel.normalizePosterUrl(poster);
+}
 
 Map<String, dynamic>? extractBootstrapData(dynamic rawResponseData) {
   if (rawResponseData == null) return null;

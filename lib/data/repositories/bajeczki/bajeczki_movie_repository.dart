@@ -166,7 +166,7 @@ class BajeczkiMovieRepository implements MovieRepository {
 
     if (out.isEmpty) {
       final rawUrls = RegExp(
-        r'''https?://(?:bysesukior\.com|byse[^\s/"']*\.[^\s/"']+|ebd\.cda\.pl|goodstream\.vip|voe\.sx|dood\.|lulustream\.|vidmoly\.|streamtape\.|mixdrop\.)[^\s"'<>]+''',
+        r'''https?://(?:bysesukior\.com|byse[^\s/"']*\.[^\s/"']+|ebd\.cda\.pl|goodstream\.vip|dood\.|lulustream\.|vidmoly\.|streamtape\.|mixdrop\.)[^\s"'<>]+''',
         caseSensitive: false,
       ).allMatches(contentHtml);
       for (final m in rawUrls) {

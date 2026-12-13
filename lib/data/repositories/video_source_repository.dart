@@ -68,7 +68,7 @@ class VideoSource {
         .replaceAll('(Web)', '')
         .replaceAll(
           RegExp(
-            r'\s*\((?:2160p|1440p|1080p|720p|480p|360p|240p|4k|uhd|fhd|hd|sd|auto|hls)\)',
+            r'\s*\((?:2160p|1440p|1080p|900p|720p|480p|360p|240p|4k|uhd|fhd|hd|sd|auto|hls)\)',
             caseSensitive: false,
           ),
           '',

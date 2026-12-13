@@ -55,6 +55,7 @@ class EkinoMovieRepository implements MovieRepository {
     'goo',
     'upvid',
     'just',
+    'voe',
   };
 
   EkinoMovieRepository() {
@@ -196,10 +197,9 @@ class EkinoMovieRepository implements MovieRepository {
     if (h == 'shvid') return 3;
     if (h == 'wrzucaj' || h == 'vidoza') return 4;
     if (h == 'dood') return 5;
-    if (h == 'voe') return 6;
-    if (h == 'file1' || h == 'vmoly') return 7;
-    if (h == 'mix') return 8;
-    return 9;
+    if (h == 'file1' || h == 'vmoly') return 6;
+    if (h == 'mix') return 7;
+    return 8;
   }
 
   Future<List<HostLink>> _extractHostLinksFromDocument(

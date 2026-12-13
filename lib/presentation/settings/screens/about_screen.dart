@@ -122,9 +122,9 @@ class _AboutScreenState extends State<AboutScreen> {
                 const SizedBox(height: 32),
                 _buildInfoSection(context),
                 const SizedBox(height: 20),
-                _buildCreatorsSection(context),
-                const SizedBox(height: 20),
                 _buildLicenseSection(context),
+                const SizedBox(height: 20),
+                _buildCreatorsSection(context),
                 const SizedBox(height: 24),
               ],
             ),
@@ -195,18 +195,21 @@ class _AboutScreenState extends State<AboutScreen> {
     const creators = [
       (
         name: 'majusss',
-        role: 'Pierwotny twórca projektu PureVideo',
-        desc: 'Architektura bazowa, odtwarzacz, obsługa kont i historia oglądania.',
+        role: 'Twórca PureVideo',
+        desc: 'Architektura bazowa aplikacji, wbudowany odtwarzacz, obsługa kont serwisów wideo, historia oglądania.',
+        avatar: 'assets/avatars/majusss.png',
       ),
       (
         name: 'xxXigmatXxx',
         role: 'Twórca forka bazowego',
         desc: 'Interfejs pod telefon i Android TV, natywne resolvery w Darcie, Źródła dodatkowe, mechanizm OTA.',
+        avatar: 'assets/avatars/xxxigmatxxx.png',
       ),
       (
         name: 'neronreal',
         role: 'Twórca PureVideo - Continued',
         desc: 'Utrzymanie projektu, poprawki odtwarzania Byse/CDA/Vidneo, integracja Bajeczki24 i dalszy rozwój.',
+        avatar: 'assets/avatars/neronreal.png',
       ),
     ];
 
@@ -225,19 +228,24 @@ class _AboutScreenState extends State<AboutScreen> {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: 34,
-                  height: 34,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFE50914).withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    creators[i].name.substring(0, 1).toUpperCase(),
-                    style: textTheme.titleSmall?.copyWith(
-                      color: const Color(0xFFE50914),
-                      fontWeight: FontWeight.w800,
+                ClipOval(
+                  child: Image.asset(
+                    creators[i].avatar,
+                    width: 42,
+                    height: 42,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => Container(
+                      width: 42,
+                      height: 42,
+                      alignment: Alignment.center,
+                      color: const Color(0xFFE50914).withValues(alpha: 0.16),
+                      child: Text(
+                        creators[i].name.substring(0, 1).toUpperCase(),
+                        style: textTheme.titleSmall?.copyWith(
+                          color: const Color(0xFFE50914),
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
                     ),
                   ),
                 ),

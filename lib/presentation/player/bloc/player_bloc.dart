@@ -1201,7 +1201,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     if (source.host.contains('(Web)')) {
       emit(state.copyWith(
         errorMessage:
-            'To źródło otwarto w trybie Web. Wybierz natywne źródło z listy (np. Voe, Streamtape, Vidoza), aby przesłać na TV.',
+            'To źródło otwarto w trybie Web. Wybierz natywne źródło z listy (np. CDA, Byse, Rumble), aby przesłać na TV.',
       ));
       return;
     }

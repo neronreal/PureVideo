@@ -28,7 +28,7 @@
       <br />
       <strong><a href="https://github.com/majusss">majusss</a></strong>
       <br />
-      <sub><em>Pierwotny twórca projektu PureVideo</em></sub>
+      <sub><em>Twórca PureVideo</em></sub>
       <br /><br />
       <sub>Architektura bazowa aplikacji, wbudowany odtwarzacz, obsługa kont serwisów wideo, historia oglądania.</sub>
     </td>

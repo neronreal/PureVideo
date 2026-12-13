@@ -2,21 +2,19 @@ name: Sync Releases to Codefloe
 
 on:
   workflow_dispatch:
-  release:
-    types: [published, edited]
 
 jobs:
   sync:
     name: Mirror GitHub Releases to Codefloe
     runs-on: ubuntu-latest
     steps:
-      - name: Sync missing and updated releases
+      - name: Sync missing releases to Codefloe
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CODEFLOE_TOKEN: ${{ secrets.CODEFLOE_TOKEN }}
           GITHUB_REPO: ${{ github.repository }}
           EVENT_NAME: ${{ github.event_name }}
-          EVENT_TAG: ${{ github.event.release.tag_name }}
+          EVENT_TAG: ''
           CODEFLOE_REPO: neronreal/PureVideo-Continued
         run: |
           python3 - <<'PY'

@@ -9,17 +9,46 @@
   </p>
 </div>
 
-## Najważniejsze funkcje
+<h2 align="center">Najważniejsze funkcje</h2>
 
-- Agregacja treści z wielu źródeł (Obejrzyj, Ekino, Docchi, Bajeczki24 oraz Źródła dodatkowe)
-- Dedykowany interfejs dla telefonów oraz Android TV (nawigacja pilotem D-pad)
-- Wbudowany odtwarzacz wideo oparty o MediaKit z obsługą napisów, wielu ścieżek audio, PiP oraz Cast
-- Historia oglądania i automatyczne wznawianie od ostatniego momentu
-- Wyszukiwanie filmów i seriali w jednym miejscu
-- Lokalny cache okładek i szybkie uruchamianie
-- Powiadomienia o nowych wersjach z GitHub Releases (OTA)
+<table>
+  <tr>
+    <td align="center" valign="top" width="33%">
+      <strong>Wiele źródeł treści</strong>
+      <br />
+      <sub>Obejrzyj, Ekino, Docchi, Bajeczki24 oraz Źródła dodatkowe w jednym miejscu.</sub>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <strong>Odtwarzacz MediaKit</strong>
+      <br />
+      <sub>Natywne odtwarzanie wideo z obsługą wielu ścieżek audio.</sub>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <strong>Telefon i Android TV</strong>
+      <br />
+      <sub>Dedykowany interfejs z pełną nawigacją pilotem D-pad.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="33%">
+      <strong>Historia oglądania</strong>
+      <br />
+      <sub>Automatyczne zapisywanie postępu i wznawianie od ostatniego momentu.</sub>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <strong>Wyszukiwanie i cache</strong>
+      <br />
+      <sub>Wspólna wyszukiwarka filmów i seriali oraz lokalny cache okładek.</sub>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <strong>Aktualizacje OTA</strong>
+      <br />
+      <sub>Sprawdzanie i pobieranie nowych wersji w aplikacji z GitHub Releases.</sub>
+    </td>
+  </tr>
+</table>
 
-## Twórcy
+<h2 align="center">Twórcy</h2>
 
 <table>
   <tr>

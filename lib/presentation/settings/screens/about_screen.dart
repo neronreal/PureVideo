@@ -4,6 +4,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:purevideo/core/services/settings_service.dart';
 import 'package:purevideo/di/injection_container.dart';
 import 'package:purevideo/presentation/global/widgets/purevideo_logo.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class AboutScreen extends StatefulWidget {
   const AboutScreen({super.key});
@@ -188,6 +189,24 @@ class _AboutScreenState extends State<AboutScreen> {
     );
   }
 
+  Future<void> _openCreatorUrl(String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return;
+    try {
+      final launched = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
+      if (!launched) {
+        await launchUrl(uri, mode: LaunchMode.platformDefault);
+      }
+    } catch (_) {
+      try {
+        await launchUrl(uri, mode: LaunchMode.platformDefault);
+      } catch (_) {}
+    }
+  }
+
   Widget _buildCreatorsSection(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
@@ -196,20 +215,23 @@ class _AboutScreenState extends State<AboutScreen> {
       (
         name: 'majusss',
         role: 'Twórca PureVideo',
-        desc: 'Architektura bazowa aplikacji, wbudowany odtwarzacz, obsługa kont serwisów wideo, historia oglądania.',
+        desc: 'Architektura bazowa aplikacji, wbudowany odtwarzacz, obsługa kont i historia oglądania.',
         avatar: 'assets/avatars/majusss.png',
+        url: 'https://github.com/majusss',
       ),
       (
         name: 'xxXigmatXxx',
         role: 'Twórca forka bazowego',
         desc: 'Interfejs pod telefon i Android TV, natywne resolvery w Darcie, Źródła dodatkowe, mechanizm OTA.',
         avatar: 'assets/avatars/xxxigmatxxx.png',
+        url: 'https://github.com/xxXigmatXxx',
       ),
       (
         name: 'neronreal',
         role: 'Twórca PureVideo - Continued',
-        desc: 'Utrzymanie projektu, poprawki odtwarzania Byse/CDA/Vidneo, integracja Bajeczki24 i dalszy rozwój.',
+        desc: 'Utrzymanie i rozwój projektu, poprawki odtwarzania Byse/CDA/VK, integracja Bajeczki24.',
         avatar: 'assets/avatars/neronreal.png',
+        url: 'https://codefloe.com/neronreal',
       ),
     ];
 
@@ -228,22 +250,30 @@ class _AboutScreenState extends State<AboutScreen> {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                ClipOval(
-                  child: Image.asset(
-                    creators[i].avatar,
-                    width: 42,
-                    height: 42,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Container(
-                      width: 42,
-                      height: 42,
-                      alignment: Alignment.center,
-                      color: const Color(0xFFE50914).withValues(alpha: 0.16),
-                      child: Text(
-                        creators[i].name.substring(0, 1).toUpperCase(),
-                        style: textTheme.titleSmall?.copyWith(
-                          color: const Color(0xFFE50914),
-                          fontWeight: FontWeight.w800,
+                Material(
+                  color: Colors.transparent,
+                  shape: const CircleBorder(),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () => _openCreatorUrl(creators[i].url),
+                    child: ClipOval(
+                      child: Image.asset(
+                        creators[i].avatar,
+                        width: 42,
+                        height: 42,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => Container(
+                          width: 42,
+                          height: 42,
+                          alignment: Alignment.center,
+                          color: const Color(0xFFE50914).withValues(alpha: 0.16),
+                          child: Text(
+                            creators[i].name.substring(0, 1).toUpperCase(),
+                            style: textTheme.titleSmall?.copyWith(
+                              color: const Color(0xFFE50914),
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -254,10 +284,28 @@ class _AboutScreenState extends State<AboutScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        creators[i].name,
-                        style: textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
+                      InkWell(
+                        borderRadius: BorderRadius.circular(6),
+                        onTap: () => _openCreatorUrl(creators[i].url),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 1),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                creators[i].name,
+                                style: textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(width: 5),
+                              Icon(
+                                Icons.open_in_new_rounded,
+                                size: 14,
+                                color: colorScheme.onSurface.withValues(alpha: 0.45),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                       const SizedBox(height: 2),

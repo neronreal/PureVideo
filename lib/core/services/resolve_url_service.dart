@@ -17,6 +17,8 @@ class ResolveUrlService {
   final Dio _dio;
   late final Dio _extDio;
   final String serverUrl = 'http://localhost:8080';
+  final Map<String, ({DateTime time, List<VideoSource> sources})> _resolveCache =
+      {};
 
   // --- Pure-Dart AES-256-CTR (for AES-256-GCM payload decryption in Byse/mfw09) ---
   static const List<int> _aesSbox = [
@@ -3063,6 +3065,20 @@ class ResolveUrlService {
 
   Future<List<VideoSource>> resolve(List<HostLink> urls) async {
     debugPrint('Resolving URLs: $urls');
+    final cacheParts = urls
+        .map((u) => '${u.url.trim()}|${u.lang}|${u.quality}|${u.sourceName ?? ""}')
+        .toList()
+      ..sort();
+    final cacheKey = cacheParts.join('\n');
+    final cached = _resolveCache[cacheKey];
+    if (cached != null &&
+        DateTime.now().difference(cached.time).inSeconds <= 45) {
+      return List<VideoSource>.from(cached.sources);
+    }
+    if (cached != null) {
+      _resolveCache.remove(cacheKey);
+    }
+
     final prioritizedUrls = urls.asMap().entries.toList()
       ..sort((a, b) {
         final pCmp = _sourcePriority(a.value.sourceName)
@@ -3235,7 +3251,17 @@ class ResolveUrlService {
     final filtered =
         nativeSources.where((s) => !s.host.contains('(Web)')).toList();
     final enriched = await _enrichMissingQualities(filtered);
-    return sortByQuality(enriched);
+    final sorted = sortByQuality(enriched);
+    if (sorted.isNotEmpty) {
+      if (_resolveCache.length >= 15) {
+        _resolveCache.remove(_resolveCache.keys.first);
+      }
+      _resolveCache[cacheKey] = (
+        time: DateTime.now(),
+        sources: List<VideoSource>.unmodifiable(sorted),
+      );
+    }
+    return sorted;
   }
 
   Future<bool> _waitForServer() async {

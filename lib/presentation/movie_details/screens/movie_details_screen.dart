@@ -607,12 +607,21 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
       builder: (ctx) {
         return FutureBuilder<List<VideoSource>>(
           future: () async {
-            final eps = <EpisodeModel>[];
             final targetSeasonNum =
                 (movie.seasons != null && seasonIdx < movie.seasons!.length)
                     ? movie.seasons![seasonIdx].number
                     : (seasonIdx + 1);
             final targetEpNum = episode.number;
+            final cached = videoSourceRepository.getCachedEpisodeSources(
+              movie.title,
+              targetSeasonNum,
+              targetEpNum,
+            );
+            if (cached != null && cached.isNotEmpty) {
+              return _settingsService.filterSourcesByQuality(cached);
+            }
+
+            final hostFutures = <Future<EpisodeModel?>>[];
             for (final service in movie.services) {
               final repo = movieRepositories[service.service];
               if (repo == null) continue;
@@ -634,17 +643,25 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
                 }
               }
               if (ep == null) continue;
-              try {
-                final withHosts = await repo.getEpisodeHosts(ep);
-                final srcName = service.service.sourceLabel;
-                final tagged = (withHosts.videoUrls ?? const <HostLink>[])
-                    .map((l) => l.sourceName != null
-                        ? l
-                        : l.copyWith(sourceName: srcName))
-                    .toList();
-                eps.add(withHosts.copyWith(videoUrls: tagged));
-              } catch (_) {}
+              final targetEp = ep;
+              final srcName = service.service.sourceLabel;
+              hostFutures.add(() async {
+                try {
+                  final withHosts = await repo.getEpisodeHosts(targetEp);
+                  final tagged = (withHosts.videoUrls ?? const <HostLink>[])
+                      .map((l) => l.sourceName != null
+                          ? l
+                          : l.copyWith(sourceName: srcName))
+                      .toList();
+                  return withHosts.copyWith(videoUrls: tagged);
+                } catch (_) {
+                  return null;
+                }
+              }());
             }
+            final eps = (await Future.wait(hostFutures))
+                .whereType<EpisodeModel>()
+                .toList();
             final tempModel = MovieDetailsModel(
               services: [
                 ServiceMovieDetailsModel(
@@ -661,9 +678,14 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
             );
             final resolved =
                 await videoSourceRepository.scrapeVideoUrls(tempModel);
-            return _settingsService.filterSourcesByQuality(
-              resolved.directUrls ?? const <VideoSource>[],
+            final rawSources = resolved.directUrls ?? const <VideoSource>[];
+            videoSourceRepository.cacheEpisodeSources(
+              movie.title,
+              targetSeasonNum,
+              targetEpNum,
+              rawSources,
             );
+            return _settingsService.filterSourcesByQuality(rawSources);
           }(),
           builder: (ctx, snapshot) {
             final sources = snapshot.data ?? const <VideoSource>[];

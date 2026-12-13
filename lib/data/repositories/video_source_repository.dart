@@ -90,6 +90,44 @@ class VideoSource {
 
 class VideoSourceRepository {
   late final ResolveUrlService _resolveService;
+  static final Map<String, ({DateTime time, List<VideoSource> sources})>
+      _episodeSourcesCache = {};
+
+  static String _episodeCacheKey(String title, int seasonNum, int epNum) =>
+      '${title.trim().toLowerCase()}|$seasonNum|$epNum';
+
+  void cacheEpisodeSources(
+    String movieTitle,
+    int seasonNumber,
+    int episodeNumber,
+    List<VideoSource> sources,
+  ) {
+    if (sources.isEmpty) return;
+    final key = _episodeCacheKey(movieTitle, seasonNumber, episodeNumber);
+    _episodeSourcesCache.remove(key);
+    if (_episodeSourcesCache.length >= 15) {
+      _episodeSourcesCache.remove(_episodeSourcesCache.keys.first);
+    }
+    _episodeSourcesCache[key] = (
+      time: DateTime.now(),
+      sources: List<VideoSource>.unmodifiable(sources),
+    );
+  }
+
+  List<VideoSource>? getCachedEpisodeSources(
+    String movieTitle,
+    int seasonNumber,
+    int episodeNumber,
+  ) {
+    final key = _episodeCacheKey(movieTitle, seasonNumber, episodeNumber);
+    final entry = _episodeSourcesCache[key];
+    if (entry == null) return null;
+    if (DateTime.now().difference(entry.time).inSeconds > 90) {
+      _episodeSourcesCache.remove(key);
+      return null;
+    }
+    return List<VideoSource>.from(entry.sources);
+  }
 
   VideoSourceRepository() {
     _initialize();

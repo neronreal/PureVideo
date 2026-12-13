@@ -71,6 +71,9 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
   String? _pendingAudioUrl;
   Duration? _pendingInitialSeek;
   bool _applyingMediaSetup = false;
+  bool _deferPlayUntilSetup = false;
+  Timer? _pendingSetupSafetyTimer;
+  Timer? _bufferingSafetyTimer;
 
   PlayerBloc()
       : super(PlayerState(
@@ -192,6 +195,8 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     _seekCommitTimer?.cancel();
     _debounceHideControlsTimer?.cancel();
     _bufferingDebounceTimer?.cancel();
+    _pendingSetupSafetyTimer?.cancel();
+    _bufferingSafetyTimer?.cancel();
     _castStatusSubscription?.cancel();
     if (_castStateListener != null) {
       try {
@@ -224,16 +229,18 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
 
     try {
       final dynamic nativePlayer = _player.platform;
-      await nativePlayer.setProperty('audio-channels', 'stereo');
-      await nativePlayer.setProperty('cache', 'yes');
-      await nativePlayer.setProperty('cache-secs', '60');
-      await nativePlayer.setProperty('demuxer-readahead-secs', '30');
-      await nativePlayer.setProperty('demuxer-max-bytes', '33554432');
-      await nativePlayer.setProperty('demuxer-max-back-bytes', '16777216');
-      await nativePlayer.setProperty('cache-pause', 'yes');
-      await nativePlayer.setProperty('cache-pause-initial', 'no');
-      await nativePlayer.setProperty('cache-pause-wait', '1');
-      await nativePlayer.setProperty('framedrop', 'vo');
+      await Future.wait<void>([
+        nativePlayer.setProperty('audio-channels', 'stereo'),
+        nativePlayer.setProperty('cache', 'yes'),
+        nativePlayer.setProperty('cache-secs', '60'),
+        nativePlayer.setProperty('demuxer-readahead-secs', '30'),
+        nativePlayer.setProperty('demuxer-max-bytes', '33554432'),
+        nativePlayer.setProperty('demuxer-max-back-bytes', '16777216'),
+        nativePlayer.setProperty('cache-pause', 'yes'),
+        nativePlayer.setProperty('cache-pause-initial', 'no'),
+        nativePlayer.setProperty('cache-pause-wait', '1'),
+        nativePlayer.setProperty('framedrop', 'vo'),
+      ]);
     } catch (_) {}
 
     _positionSubscription = _player.stream.position.listen((position) {
@@ -242,6 +249,15 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
           (_seekGuardUntil != null &&
               DateTime.now().isBefore(_seekGuardUntil!))) {
         return;
+      }
+      if (position.inMilliseconds > 0 &&
+          state.isBuffering &&
+          !_deferPlayUntilSetup &&
+          _pendingAudioUrl == null &&
+          _pendingInitialSeek == null &&
+          !_player.state.buffering) {
+        _bufferingDebounceTimer?.cancel();
+        add(const UpdateBufferingState(isBuffering: false));
       }
       _latestPosition = position;
       final sec = position.inSeconds;
@@ -343,11 +359,13 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     if (isClosed || gen != _openGeneration || _applyingMediaSetup) return;
     final audioUrl = _pendingAudioUrl;
     final initialSeek = _pendingInitialSeek;
-    if (audioUrl == null && initialSeek == null) return;
+    final shouldResumePlay = _deferPlayUntilSetup;
+    if (audioUrl == null && initialSeek == null && !shouldResumePlay) return;
 
     _applyingMediaSetup = true;
     _pendingAudioUrl = null;
     _pendingInitialSeek = null;
+    _pendingSetupSafetyTimer?.cancel();
 
     try {
       if (audioUrl != null && audioUrl.isNotEmpty) {
@@ -368,6 +386,16 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       debugPrint('[PlayerBloc] Error in _applyPendingMediaSetup: $e');
     } finally {
       _applyingMediaSetup = false;
+      if (shouldResumePlay && !isClosed && gen == _openGeneration) {
+        _deferPlayUntilSetup = false;
+        try {
+          await _player.play();
+        } catch (_) {}
+        if (!isClosed) {
+          add(const UpdatePlayingState(isPlaying: true));
+          add(const UpdateBufferingState(isBuffering: false));
+        }
+      }
     }
   }
 
@@ -509,22 +537,26 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       controlStyle: 2,
     );
 
-    try {
-      await state.pipFramework.setup(options);
-      await state.pipFramework
-          .registerStateChangedObserver(PipStateChangedObserver(
-        onPipStateChanged: (pipState, error) {
-          switch (pipState) {
-            case PipState.pipStateStarted:
-              emit(state.copyWith(isOverlayVisible: false));
-              _hideControlsTimer?.cancel();
-              break;
-            default:
-              break;
-          }
-        },
-      ));
-    } catch (_) {}
+    () async {
+      try {
+        await state.pipFramework.setup(options);
+        await state.pipFramework
+            .registerStateChangedObserver(PipStateChangedObserver(
+          onPipStateChanged: (pipState, error) {
+            switch (pipState) {
+              case PipState.pipStateStarted:
+                if (!isClosed) {
+                  emit(state.copyWith(isOverlayVisible: false));
+                }
+                _hideControlsTimer?.cancel();
+                break;
+              default:
+                break;
+            }
+          },
+        ));
+      } catch (_) {}
+    }();
 
     emit(state.copyWith(
       isLoading: true,
@@ -575,7 +607,6 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       MovieDetailsModel movieDetails;
 
       if (_seasonIndex != null && _episodeIndex != null) {
-        final episodes = <EpisodeModel>[];
         final combinedSeasons = _movie!.seasons;
         final targetSeason = (combinedSeasons != null &&
                 _seasonIndex! < combinedSeasons.length)
@@ -586,78 +617,112 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
             ? targetSeason.episodes[_episodeIndex!]
             : null;
 
-        for (final service in _movie!.services) {
-          final movieRepository = _movieRepositories[service.service];
-          if (movieRepository == null) continue;
-          final svcSeasons = service.seasons;
-          if (svcSeasons == null || svcSeasons.isEmpty) continue;
+        final cachedSources = (targetSeason != null && targetEpisode != null)
+            ? _videoSourceRepository.getCachedEpisodeSources(
+                _movie!.title,
+                targetSeason.number,
+                targetEpisode.number,
+              )
+            : null;
 
-          SeasonModel? season;
-          if (targetSeason != null) {
-            for (final s in svcSeasons) {
-              if (s.number == targetSeason.number) {
-                season = s;
-                break;
+        if (cachedSources != null && cachedSources.isNotEmpty) {
+          movieDetails = _movie!.copyWith(directUrls: cachedSources);
+        } else {
+          final hostFutures = <Future<EpisodeModel?>>[];
+          for (final service in _movie!.services) {
+            final movieRepository = _movieRepositories[service.service];
+            if (movieRepository == null) continue;
+            final svcSeasons = service.seasons;
+            if (svcSeasons == null || svcSeasons.isEmpty) continue;
+
+            SeasonModel? season;
+            if (targetSeason != null) {
+              for (final s in svcSeasons) {
+                if (s.number == targetSeason.number) {
+                  season = s;
+                  break;
+                }
               }
+            } else if (_seasonIndex! < svcSeasons.length) {
+              season = svcSeasons[_seasonIndex!];
             }
-          } else if (_seasonIndex! < svcSeasons.length) {
-            season = svcSeasons[_seasonIndex!];
-          }
-          if (season == null || season.episodes.isEmpty) continue;
+            if (season == null || season.episodes.isEmpty) continue;
 
-          EpisodeModel? episode;
-          if (targetEpisode != null) {
-            for (final e in season.episodes) {
-              if (e.number == targetEpisode.number) {
-                episode = e;
-                break;
+            EpisodeModel? episode;
+            if (targetEpisode != null) {
+              for (final e in season.episodes) {
+                if (e.number == targetEpisode.number) {
+                  episode = e;
+                  break;
+                }
               }
+            } else if (_episodeIndex! < season.episodes.length) {
+              episode = season.episodes[_episodeIndex!];
             }
-          } else if (_episodeIndex! < season.episodes.length) {
-            episode = season.episodes[_episodeIndex!];
-          }
-          if (episode == null) continue;
+            if (episode == null) continue;
 
-          final srcName = service.service.sourceLabel;
-          if (episode.videoUrls != null && episode.videoUrls!.isNotEmpty) {
-            final tagged = episode.videoUrls!
-                .map((l) => l.sourceName != null
-                    ? l
-                    : l.copyWith(sourceName: srcName))
-                .toList();
-            episodes.add(episode.copyWith(videoUrls: tagged));
-          } else {
-            try {
-              final episodeWithHosts =
-                  await movieRepository.getEpisodeHosts(episode);
-              final tagged = (episodeWithHosts.videoUrls ?? const <HostLink>[])
+            final targetEp = episode;
+            final srcName = service.service.sourceLabel;
+            if (targetEp.videoUrls != null && targetEp.videoUrls!.isNotEmpty) {
+              final tagged = targetEp.videoUrls!
                   .map((l) => l.sourceName != null
                       ? l
                       : l.copyWith(sourceName: srcName))
                   .toList();
-              episodes.add(episodeWithHosts.copyWith(videoUrls: tagged));
-            } catch (e) {
-              debugPrint('Error loading episode hosts (${service.service}): $e');
+              hostFutures.add(Future.value(targetEp.copyWith(videoUrls: tagged)));
+            } else {
+              hostFutures.add(() async {
+                try {
+                  final episodeWithHosts =
+                      await movieRepository.getEpisodeHosts(targetEp);
+                  final tagged = (episodeWithHosts.videoUrls ??
+                          const <HostLink>[])
+                      .map((l) => l.sourceName != null
+                          ? l
+                          : l.copyWith(sourceName: srcName))
+                      .toList();
+                  return episodeWithHosts.copyWith(videoUrls: tagged);
+                } catch (e) {
+                  debugPrint(
+                      'Error loading episode hosts (${service.service}): $e');
+                  return null;
+                }
+              }());
             }
           }
+
+          final episodes = (await Future.wait(hostFutures))
+              .whereType<EpisodeModel>()
+              .toList();
+
+          final tempModel = MovieDetailsModel(
+            services: [
+              ServiceMovieDetailsModel(
+                  service: SupportedService.values.first,
+                  url: '',
+                  title: '',
+                  description: '',
+                  imageUrl: '',
+                  isSeries: true,
+                  videoUrls:
+                      episodes.expand((e) => e.videoUrls!).toList()),
+            ],
+            filmwebInfo: _movie!.filmwebInfo,
+          );
+
+          movieDetails = await _videoSourceRepository.scrapeVideoUrls(tempModel);
+          if (targetSeason != null &&
+              targetEpisode != null &&
+              movieDetails.directUrls != null &&
+              movieDetails.directUrls!.isNotEmpty) {
+            _videoSourceRepository.cacheEpisodeSources(
+              _movie!.title,
+              targetSeason.number,
+              targetEpisode.number,
+              movieDetails.directUrls!,
+            );
+          }
         }
-
-        final tempModel = MovieDetailsModel(
-          services: [
-            ServiceMovieDetailsModel(
-                service: SupportedService.values.first,
-                url: '',
-                title: '',
-                description: '',
-                imageUrl: '',
-                isSeries: true,
-                videoUrls:
-                    episodes.expand((e) => e.videoUrls!).toList()),
-          ],
-          filmwebInfo: _movie!.filmwebInfo,
-        );
-
-        movieDetails = await _videoSourceRepository.scrapeVideoUrls(tempModel);
       } else {
         movieDetails = _movie!;
         if (movieDetails.directUrls == null ||
@@ -741,7 +806,8 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
 
       debugPrint('[PlayerBloc] Opening media: ${event.source.url}');
 
-      Future.delayed(const Duration(seconds: 6), () {
+      _bufferingSafetyTimer?.cancel();
+      _bufferingSafetyTimer = Timer(const Duration(seconds: 6), () {
         if (!isClosed && state.isBuffering) {
           add(const UpdateBufferingState(isBuffering: false));
         }
@@ -782,6 +848,8 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       _pendingAudioUrl = null;
       _pendingInitialSeek = null;
       _applyingMediaSetup = false;
+      _deferPlayUntilSetup = false;
+      _pendingSetupSafetyTimer?.cancel();
 
       if (_localMediaOpened) {
         try {
@@ -819,6 +887,8 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
           (resumeSec > 0 && (hasExternalAudio || isCdaSegmented))
               ? Duration(seconds: resumeSec)
               : null;
+      final deferPlay = hasExternalAudio || _pendingInitialSeek != null;
+      _deferPlayUntilSetup = deferPlay;
 
       _localMediaOpened = true;
       await _player.open(
@@ -829,21 +899,40 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
               ? Duration(seconds: resumeSec)
               : Duration.zero,
         ),
-        play: true,
+        play: !deferPlay,
       );
 
       if (!isClosed &&
           openGen == _openGeneration &&
-          (_pendingAudioUrl != null || _pendingInitialSeek != null) &&
-          (_player.state.duration.inSeconds > 0 ||
-              _player.state.tracks.video
-                  .any((t) => t.id != 'auto' && t.id != 'no'))) {
-        _applyPendingMediaSetup(openGen);
+          (_pendingAudioUrl != null || _pendingInitialSeek != null)) {
+        if (_player.state.duration.inSeconds > 0 ||
+            _player.state.tracks.video
+                .any((t) => t.id != 'auto' && t.id != 'no')) {
+          _applyPendingMediaSetup(openGen);
+        } else {
+          _pendingSetupSafetyTimer = Timer(const Duration(seconds: 4), () async {
+            if (isClosed || openGen != _openGeneration || !_deferPlayUntilSetup) {
+              return;
+            }
+            if (_pendingAudioUrl != null || _pendingInitialSeek != null) {
+              await _applyPendingMediaSetup(openGen);
+            } else {
+              _deferPlayUntilSetup = false;
+              try {
+                await _player.play();
+              } catch (_) {}
+              if (!isClosed) {
+                add(const UpdatePlayingState(isPlaying: true));
+                add(const UpdateBufferingState(isBuffering: false));
+              }
+            }
+          });
+        }
       }
 
       emit(state.copyWith(
-        isBuffering: false,
-        isPlaying: true,
+        isBuffering: _deferPlayUntilSetup || _player.state.buffering,
+        isPlaying: !_deferPlayUntilSetup,
         isCasting: false,
         selectedSource: event.source,
         displayState: '',

@@ -30,7 +30,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
     if (day == yesterday) return 'Wczoraj, $hh:$mm';
     final d = date.day.toString().padLeft(2, '0');
     final m = date.month.toString().padLeft(2, '0');
-    return '$d.$m.${date.year} $hh:$mm';
+    return '$d.$m.${date.year}';
   }
 
   String _mediaLabel(WatchedMediaType type) {
@@ -54,11 +54,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
     return 'Sezon ${se.season.number} • Odcinek ${se.watchedEpisode.episode.number}';
   }
 
-  String _metaLine(WatchHistoryEntry entry) {
-    final dateStr = _formatDate(entry.watchedAt);
-    if (entry.seasonEpisode == null) return dateStr;
-    return '${_formatWatchedMinutes(entry.watchedTime)} • $dateStr';
-  }
+  String _metaLine(WatchHistoryEntry entry) => _formatDate(entry.watchedAt);
 
   Future<void> _confirmRemoveEntry(WatchHistoryEntry entry) async {
     final confirmed = await showDialog<bool>(

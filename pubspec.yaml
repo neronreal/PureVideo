@@ -42,6 +42,7 @@ dependencies:
   diacritic: ^0.1.6
   serious_python: ^0.9.11
   image_picker: ^1.1.2
+  file_picker: ^8.1.7
 
 dev_dependencies:
   flutter_test:

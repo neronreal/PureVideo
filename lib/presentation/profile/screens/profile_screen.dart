@@ -1,9 +1,13 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:purevideo/core/services/backup_service.dart';
 import 'package:purevideo/core/services/settings_service.dart';
 import 'package:purevideo/core/services/watched_service.dart';
 import 'package:purevideo/core/utils/device_utils.dart';
@@ -17,8 +21,6 @@ import 'package:purevideo/presentation/profile/widgets/profile_avatar.dart';
 import 'package:purevideo/presentation/profile/widgets/profile_library_helper.dart';
 import 'package:purevideo/presentation/settings/widgets/settings_listenable.dart';
 
-enum _ProfileVideoFilter { all, movies, series, anime }
-
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
 
@@ -29,11 +31,12 @@ class ProfileScreen extends StatefulWidget {
 class _ProfileScreenState extends State<ProfileScreen> {
   final SettingsService _settingsService = getIt<SettingsService>();
   final WatchedService _watchedService = getIt<WatchedService>();
+  final BackupService _backupService = BackupService();
   final ImagePicker _imagePicker = ImagePicker();
 
-  _ProfileVideoFilter _typeFilter = _ProfileVideoFilter.all;
   WatchStatus? _statusFilter;
   bool _pickingAvatar = false;
+  bool _backupBusy = false;
 
   String _pl(int n, String one, String few, String many) {
     if (n == 1) return '$n $one';
@@ -43,6 +46,183 @@ class _ProfileScreenState extends State<ProfileScreen> {
       return '$n $few';
     }
     return '$n $many';
+  }
+
+  Future<void> _exportBackup() async {
+    if (_backupBusy) return;
+    setState(() => _backupBusy = true);
+    try {
+      final jsonStr = await _backupService.exportBackupJson();
+      final bytes = Uint8List.fromList(utf8.encode(jsonStr));
+      final now = DateTime.now();
+      final stamp =
+          '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}_${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}';
+
+      final savedPath = await FilePicker.platform.saveFile(
+        dialogTitle: 'Zapisz kopię zapasową PureVideo',
+        fileName: 'purevideo_backup_$stamp.json',
+        bytes: bytes,
+      );
+
+      if (savedPath != null && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Zapisano kopię zapasową.')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+              content: Text('Nie udało się wyeksportować kopii zapasowej.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _backupBusy = false);
+    }
+  }
+
+  Future<void> _importBackup() async {
+    if (_backupBusy) return;
+    setState(() => _backupBusy = true);
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.any,
+        withData: true,
+      );
+      if (result == null || result.files.isEmpty) return;
+
+      final picked = result.files.first;
+      Uint8List? bytes = picked.bytes;
+      if (bytes == null && picked.path != null) {
+        bytes = await File(picked.path!).readAsBytes();
+      }
+      if (bytes == null) {
+        throw const FormatException('Nie można odczytać pliku.');
+      }
+
+      if (!mounted) return;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: const Color(0xFF16161C),
+          title: const Text(
+            'Przywrócić kopię zapasową?',
+            style: TextStyle(color: Colors.white),
+          ),
+          content: const Text(
+            'Zastąpi obecny avatar, nick, ustawienia, statystyki oraz historię danymi z wybranego pliku.',
+            style: TextStyle(color: Colors.white70),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Anuluj'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: kPureVideoRed,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('Przywróć'),
+            ),
+          ],
+        ),
+      );
+
+      if (confirmed != true) return;
+
+      final rawJson = utf8.decode(bytes);
+      final restored = await _backupService.importBackupJson(rawJson);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Przywrócono kopię: ${_pl(restored.titlesCount, 'tytuł', 'tytuły', 'tytułów')}, ${_pl(restored.episodesCount, 'odcinek', 'odcinki', 'odcinków')}.',
+            ),
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Nieprawidłowy plik kopii zapasowej.'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _backupBusy = false);
+    }
+  }
+
+  void _showBackupSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF16161C),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 8),
+            Container(
+              width: 36,
+              height: 4,
+              decoration: BoxDecoration(
+                color: Colors.white24,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'Kopia zapasowa',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 6),
+            ListTile(
+              leading:
+                  const Icon(Icons.upload_file_rounded, color: Colors.white),
+              title: const Text(
+                'Eksportuj dane do pliku',
+                style: TextStyle(color: Colors.white),
+              ),
+              subtitle: const Text(
+                'Avatar, nick, statystyki, historia, listy i ustawienia',
+                style: TextStyle(color: Colors.white54, fontSize: 12),
+              ),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                _exportBackup();
+              },
+            ),
+            ListTile(
+              leading:
+                  const Icon(Icons.download_rounded, color: Colors.white),
+              title: const Text(
+                'Importuj dane z pliku',
+                style: TextStyle(color: Colors.white),
+              ),
+              subtitle: const Text(
+                'Przywraca zapisaną wcześniej kopię JSON',
+                style: TextStyle(color: Colors.white54, fontSize: 12),
+              ),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                _importBackup();
+              },
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _pickAvatarFromGallery() async {
@@ -202,18 +382,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  List<ProfileLibraryEntry> _applyFilters(List<ProfileLibraryEntry> items) {
-    return items.where((item) {
-      if (_statusFilter != null && item.status != _statusFilter) {
-        return false;
-      }
-      return switch (_typeFilter) {
-        _ProfileVideoFilter.movies => item.mediaType == WatchedMediaType.movie,
-        _ProfileVideoFilter.series => item.mediaType == WatchedMediaType.series,
-        _ProfileVideoFilter.anime => item.mediaType == WatchedMediaType.anime,
-        _ProfileVideoFilter.all => true,
-      };
-    }).toList();
+  List<ProfileLibraryEntry> _applyStatusFilter(
+      List<ProfileLibraryEntry> items) {
+    if (_statusFilter == null) return items;
+    return items.where((item) => item.status == _statusFilter).toList();
   }
 
   void _openCategory(String typeParam) {
@@ -245,6 +417,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
         actions: [
           IconButton(
+            tooltip: 'Kopia zapasowa',
+            icon: _backupBusy
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Icon(Icons.import_export_rounded, color: Colors.white),
+            onPressed: _backupBusy ? null : _showBackupSheet,
+          ),
+          IconButton(
             tooltip: 'Historia oglądania',
             icon: const Icon(Icons.history_rounded, color: Colors.white),
             onPressed: () => context.pushNamed('history'),
@@ -256,7 +442,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         child: SettingsListenable(
           builder: (context, _, __) {
             final favorites = _settingsService.getFavorites();
-            final myList = _settingsService.getMyList();
+            final plannedList = _settingsService.getMyList();
             final profileName = _settingsService.profileName;
             return StreamBuilder<List<WatchedMovieModel>>(
               stream: _watchedService.watchedStream,
@@ -270,9 +456,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 int moviesCount = 0;
                 int seriesCount = 0;
                 int animeCount = 0;
-                int watchingCount = 0;
-                int completedCount = 0;
-                int onHoldCount = 0;
                 for (final e in library) {
                   switch (e.mediaType) {
                     case WatchedMediaType.movie:
@@ -282,22 +465,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     case WatchedMediaType.anime:
                       animeCount++;
                   }
-                  switch (e.status) {
-                    case WatchStatus.watching:
-                      watchingCount++;
-                    case WatchStatus.completed:
-                      completedCount++;
-                    case WatchStatus.onHold:
-                      onHoldCount++;
-                  }
                 }
                 int episodesCount = 0;
                 for (final w in allWatched) {
                   episodesCount += w.episodes?.length ?? 0;
                 }
                 final summaryText =
-                    '${_pl(library.length, 'tytuł', 'tytuły', 'tytułów')} • ${_pl(episodesCount, 'odcinek', 'odcinki', 'odcinków')} • ${myList.length} na liście';
-                final filteredLibrary = _applyFilters(library);
+                    '${_pl(library.length, 'tytuł', 'tytuły', 'tytułów')} • ${_pl(episodesCount, 'odcinek', 'odcinki', 'odcinków')} • ${_pl(plannedList.length, 'planowany', 'planowane', 'planowanych')}';
+                final filteredLibrary = _applyStatusFilter(library);
 
                 return CustomScrollView(
                   slivers: [
@@ -365,7 +540,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         child: Row(
                           children: [
                             const Text(
-                              'Moja lista',
+                              'Planowane',
                               style: TextStyle(
                                 color: Colors.white,
                                 fontSize: 18,
@@ -373,114 +548,38 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               ),
                             ),
                             const SizedBox(width: 8),
-                            _CountBadge(count: myList.length),
+                            _CountBadge(count: plannedList.length),
                           ],
                         ),
                       ),
                     ),
                     SliverToBoxAdapter(
                       child: _HorizontalMovieStrip(
-                        movies: myList,
+                        movies: plannedList,
                         horizontalPadding: hPad,
-                        emptyText: 'Brak zapisanych tytułów na Mojej liście.',
+                        emptyText: 'Brak planowanych tytułów.',
                       ),
                     ),
                     SliverToBoxAdapter(
                       child: Padding(
-                        padding: EdgeInsets.fromLTRB(hPad, 22, hPad, 10),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                        padding: EdgeInsets.fromLTRB(hPad, 22, hPad, 12),
+                        child: Row(
                           children: [
-                            Row(
-                              children: [
-                                const Text(
-                                  'Biblioteka',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                _CountBadge(count: filteredLibrary.length),
-                              ],
-                            ),
-                            const SizedBox(height: 10),
-                            SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              child: Row(
-                                children: [
-                                  _FilterChipButton(
-                                    label: 'Wszystkie (${library.length})',
-                                    selected: _statusFilter == null,
-                                    onTap: () =>
-                                        setState(() => _statusFilter = null),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  _FilterChipButton(
-                                    label: 'Oglądane ($watchingCount)',
-                                    selected:
-                                        _statusFilter == WatchStatus.watching,
-                                    onTap: () => setState(() =>
-                                        _statusFilter = WatchStatus.watching),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  _FilterChipButton(
-                                    label: 'Ukończone ($completedCount)',
-                                    selected:
-                                        _statusFilter == WatchStatus.completed,
-                                    onTap: () => setState(() =>
-                                        _statusFilter = WatchStatus.completed),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  _FilterChipButton(
-                                    label: 'Wstrzymane ($onHoldCount)',
-                                    selected:
-                                        _statusFilter == WatchStatus.onHold,
-                                    onTap: () => setState(() =>
-                                        _statusFilter = WatchStatus.onHold),
-                                  ),
-                                ],
+                            const Text(
+                              'Biblioteka',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
                               ),
                             ),
-                            const SizedBox(height: 8),
-                            SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              child: Row(
-                                children: [
-                                  _FilterChipButton(
-                                    label: 'Wszystkie',
-                                    selected:
-                                        _typeFilter == _ProfileVideoFilter.all,
-                                    onTap: () => setState(() =>
-                                        _typeFilter = _ProfileVideoFilter.all),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  _FilterChipButton(
-                                    label: 'Filmy',
-                                    selected: _typeFilter ==
-                                        _ProfileVideoFilter.movies,
-                                    onTap: () => setState(() => _typeFilter =
-                                        _ProfileVideoFilter.movies),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  _FilterChipButton(
-                                    label: 'Seriale',
-                                    selected: _typeFilter ==
-                                        _ProfileVideoFilter.series,
-                                    onTap: () => setState(() => _typeFilter =
-                                        _ProfileVideoFilter.series),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  _FilterChipButton(
-                                    label: 'Anime',
-                                    selected: _typeFilter ==
-                                        _ProfileVideoFilter.anime,
-                                    onTap: () => setState(() => _typeFilter =
-                                        _ProfileVideoFilter.anime),
-                                  ),
-                                ],
-                              ),
+                            const SizedBox(width: 8),
+                            _CountBadge(count: filteredLibrary.length),
+                            const Spacer(),
+                            WatchStatusFilterMenu(
+                              selectedStatus: _statusFilter,
+                              onSelected: (next) =>
+                                  setState(() => _statusFilter = next),
                             ),
                           ],
                         ),
@@ -490,7 +589,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       SliverToBoxAdapter(
                         child: Padding(
                           padding: EdgeInsets.symmetric(
-                              horizontal: hPad, vertical: 12),
+                              horizontal: hPad, vertical: 8),
                           child: Container(
                             padding: const EdgeInsets.all(16),
                             decoration: BoxDecoration(
@@ -501,7 +600,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               ),
                             ),
                             child: const Text(
-                              'Brak tytułów pasujących do wybranych filtrów.',
+                              'Brak tytułów w wybranym filtrze.',
                               style: TextStyle(
                                   color: Colors.white54, fontSize: 13),
                             ),
@@ -549,42 +648,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                         child: WatchStatusBadge(
                                             status: item.status),
                                       ),
-                                      if (item.episodeOrTimeLabel != null)
-                                        Positioned(
-                                          left: 6,
-                                          bottom: 10,
-                                          child: Container(
-                                            padding: const EdgeInsets.symmetric(
-                                                horizontal: 6, vertical: 2),
-                                            decoration: BoxDecoration(
-                                              color: Colors.black87,
-                                              borderRadius:
-                                                  BorderRadius.circular(4),
-                                            ),
-                                            child: Text(
-                                              item.episodeOrTimeLabel!,
-                                              style: const TextStyle(
-                                                color: Colors.white,
-                                                fontSize: 10.5,
-                                                fontWeight: FontWeight.w700,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      if (item.progress > 0)
-                                        Positioned(
-                                          left: 0,
-                                          right: 0,
-                                          bottom: 0,
-                                          child: LinearProgressIndicator(
-                                            value: item.progress,
-                                            minHeight: 4,
-                                            backgroundColor: Colors.black54,
-                                            valueColor:
-                                                const AlwaysStoppedAnimation<
-                                                    Color>(kPureVideoRed),
-                                          ),
-                                        ),
                                     ],
                                   ),
                                 ),
@@ -919,44 +982,6 @@ class _CountBadge extends StatelessWidget {
           color: Colors.white70,
           fontSize: 12,
           fontWeight: FontWeight.w700,
-        ),
-      ),
-    );
-  }
-}
-
-class _FilterChipButton extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _FilterChipButton({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return TvFocusable(
-      borderRadius: BorderRadius.circular(999),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-        decoration: BoxDecoration(
-          color: selected ? kPureVideoRed : const Color(0xFF18181E),
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(
-            color: selected ? kPureVideoRed : Colors.white.withAlpha(24),
-          ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: selected ? Colors.white : Colors.white70,
-            fontSize: 12.5,
-            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-          ),
         ),
       ),
     );

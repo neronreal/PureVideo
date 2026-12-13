@@ -474,13 +474,14 @@ class WatchedService {
     }
   }
 
-  void markAllAsWatched(MovieDetailsModel movie) {
+  int markAllAsWatched(MovieDetailsModel movie) {
     try {
       final cleanMovie = _sanitizeMovie(movie);
-      if (cleanMovie.services.isEmpty) return;
+      if (cleanMovie.services.isEmpty) return 0;
 
       final existing = getByMovie(cleanMovie);
       final now = DateTime.now();
+      int episodeCount = 0;
 
       if (cleanMovie.isSeries &&
           cleanMovie.seasons != null &&
@@ -525,6 +526,7 @@ class WatchedService {
           }
         }
 
+        episodeCount = allEpisodes.length;
         final lastTime = allEpisodes.isNotEmpty
             ? allEpisodes.last.watchedEpisode.watchedTime
             : fallbackDur;
@@ -570,9 +572,65 @@ class WatchedService {
       }
 
       _notifyListeners();
+      return episodeCount;
     } catch (e) {
       debugPrint('Error in markAllAsWatched: $e');
+      return 0;
     }
+  }
+
+  Map<String, int> exportDurations() {
+    final durBox = _durationBox;
+    if (durBox == null) return const {};
+    final out = <String, int>{};
+    for (final entry in durBox.toMap().entries) {
+      out[entry.key.toString()] = entry.value;
+    }
+    return out;
+  }
+
+  Map<String, bool> exportHiddenContinue() {
+    final hiddenBox = _hiddenContinueBox;
+    if (hiddenBox == null) return const {};
+    final out = <String, bool>{};
+    for (final entry in hiddenBox.toMap().entries) {
+      if (entry.value == true) {
+        out[entry.key.toString()] = true;
+      }
+    }
+    return out;
+  }
+
+  Future<void> restoreFromBackup({
+    required List<WatchedMovieModel> watchedMovies,
+    required Map<String, int> durations,
+    required Map<String, bool> hiddenContinue,
+  }) async {
+    await box.clear();
+    for (final w in watchedMovies) {
+      await box.add(w);
+    }
+
+    final durBox = _durationBox;
+    if (durBox != null) {
+      await durBox.clear();
+      for (final entry in durations.entries) {
+        await durBox.put(entry.key, entry.value);
+      }
+    }
+
+    final hiddenBox = _hiddenContinueBox;
+    if (hiddenBox != null) {
+      await hiddenBox.clear();
+      for (final entry in hiddenContinue.entries) {
+        if (entry.value) {
+          await hiddenBox.put(entry.key, true);
+        }
+      }
+    }
+
+    _rebuildCache();
+    _notifyListeners();
   }
 
   void clearAllHistory() {

@@ -167,6 +167,7 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
 
   void _showWatchStatusPicker(
     BuildContext context,
+    MovieDetailsModel movie,
     MovieModel movieModel,
     WatchStatus? currentStatus,
     bool hasExplicitStatus,
@@ -205,6 +206,7 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
               icon: Icons.play_circle_outline_rounded,
               color: const Color(0xFF42A5F5),
               label: 'Oglądane',
+              subtitle: 'W trakcie oglądania',
               selected: currentStatus == WatchStatus.watching,
               onTap: () {
                 _settingsService.setWatchStatus(
@@ -217,11 +219,23 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
               icon: Icons.check_circle_outline_rounded,
               color: const Color(0xFF66BB6A),
               label: 'Ukończone',
+              subtitle: 'Zakończone w całości',
               selected: currentStatus == WatchStatus.completed,
               onTap: () {
-                _settingsService.setWatchStatus(
-                    movieModel, WatchStatus.completed);
                 Navigator.of(ctx).pop();
+                final count = _watchedService.markAllAsWatched(movie);
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        count > 0
+                            ? 'Oznaczono jako ukończone ($count odc.)'
+                            : 'Oznaczono jako ukończone',
+                      ),
+                      duration: const Duration(seconds: 2),
+                    ),
+                  );
+                }
               },
             ),
             _buildStatusOptionTile(
@@ -229,6 +243,7 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
               icon: Icons.pause_circle_outline_rounded,
               color: const Color(0xFFFFCA28),
               label: 'Wstrzymane',
+              subtitle: 'Odłożone na później',
               selected: currentStatus == WatchStatus.onHold,
               onTap: () {
                 _settingsService.setWatchStatus(
@@ -260,6 +275,7 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
     required IconData icon,
     required Color color,
     required String label,
+    required String subtitle,
     required bool selected,
     required VoidCallback onTap,
   }) {
@@ -271,6 +287,10 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
           color: Colors.white,
           fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
         ),
+      ),
+      subtitle: Text(
+        subtitle,
+        style: const TextStyle(color: Colors.white54, fontSize: 12),
       ),
       trailing:
           selected ? const Icon(Icons.check, color: Colors.white, size: 20) : null,
@@ -291,45 +311,6 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
         WatchStatus.onHold => const Color(0xFFFFCA28),
         null => Colors.white,
       };
-
-  Future<void> _confirmMarkAllAsWatched(
-    BuildContext context,
-    MovieDetailsModel movie,
-  ) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF16161C),
-        title: const Text(
-          'Oznaczyć jako obejrzane?',
-          style: TextStyle(color: Colors.white),
-        ),
-        content: Text(
-          movie.isSeries
-              ? 'Oznaczy wszystkie odcinki tytułu „${movie.title}” jako obejrzane oraz ustawi status na Ukończone.'
-              : 'Oznaczy film „${movie.title}” jako obejrzany oraz ustawi status na Ukończone.',
-          style: const TextStyle(color: Colors.white70),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Anuluj'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: _kNetflixRed,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Oznacz'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true) {
-      _watchedService.markAllAsWatched(movie);
-    }
-  }
 
   bool _hasNoSources(MovieDetailsState state) {
     final movie = state.movie;
@@ -1370,8 +1351,8 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
                                               ),
                                               label: Text(
                                                 inMyList
-                                                    ? 'Na liście'
-                                                    : 'Moja lista',
+                                                    ? 'W planowanych'
+                                                    : 'Planowane',
                                                 style: const TextStyle(
                                                   color: Colors.white,
                                                   fontWeight: FontWeight.w700,
@@ -1421,6 +1402,7 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
                                               onPressed: () =>
                                                   _showWatchStatusPicker(
                                                 context,
+                                                movie,
                                                 movieModel,
                                                 effectiveStatus,
                                                 explicitStatus != null,
@@ -1450,42 +1432,6 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
                                                 effectiveStatus?.label ??
                                                     'Status',
                                                 style: const TextStyle(
-                                                  color: Colors.white,
-                                                  fontWeight: FontWeight.w700,
-                                                  fontSize: 14,
-                                                ),
-                                              ),
-                                            ),
-                                            OutlinedButton.icon(
-                                              onPressed: () =>
-                                                  _confirmMarkAllAsWatched(
-                                                      context, movie),
-                                              style: OutlinedButton.styleFrom(
-                                                backgroundColor:
-                                                    const Color(0xFF1E1E1E),
-                                                foregroundColor: Colors.white,
-                                                side: const BorderSide(
-                                                    color: Colors.white24),
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                        vertical: 12,
-                                                        horizontal: 16),
-                                                shape: RoundedRectangleBorder(
-                                                  borderRadius:
-                                                      BorderRadius.circular(6),
-                                                ),
-                                              ),
-                                              icon: Icon(
-                                                Icons.done_all_rounded,
-                                                color: effectiveStatus ==
-                                                        WatchStatus.completed
-                                                    ? const Color(0xFF66BB6A)
-                                                    : Colors.white,
-                                                size: 20,
-                                              ),
-                                              label: const Text(
-                                                'Obejrzane',
-                                                style: TextStyle(
                                                   color: Colors.white,
                                                   fontWeight: FontWeight.w700,
                                                   fontSize: 14,
@@ -1760,7 +1706,7 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
                             Expanded(
                               child: _buildActionIcon(
                                 icon: inMyList ? Icons.check : Icons.add,
-                                label: 'Moja lista',
+                                label: 'Planowane',
                                 onTap: () =>
                                     _settingsService.toggleMyList(movieModel),
                               ),
@@ -1793,22 +1739,11 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
                                 label: effectiveStatus?.label ?? 'Status',
                                 onTap: () => _showWatchStatusPicker(
                                   context,
+                                  movie,
                                   movieModel,
                                   effectiveStatus,
                                   explicitStatus != null,
                                 ),
-                              ),
-                            ),
-                            Expanded(
-                              child: _buildActionIcon(
-                                icon: Icons.done_all_rounded,
-                                iconColor:
-                                    effectiveStatus == WatchStatus.completed
-                                        ? const Color(0xFF66BB6A)
-                                        : Colors.white,
-                                label: 'Obejrzane',
-                                onTap: () =>
-                                    _confirmMarkAllAsWatched(context, movie),
                               ),
                             ),
                           ],

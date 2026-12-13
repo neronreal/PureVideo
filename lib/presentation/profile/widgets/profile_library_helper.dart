@@ -116,3 +116,87 @@ class WatchStatusBadge extends StatelessWidget {
     );
   }
 }
+
+class WatchStatusFilterMenu extends StatelessWidget {
+  final WatchStatus? selectedStatus;
+  final ValueChanged<WatchStatus?> onSelected;
+
+  const WatchStatusFilterMenu({
+    super.key,
+    required this.selectedStatus,
+    required this.onSelected,
+  });
+
+  String get _currentLabel => selectedStatus?.label ?? 'Wszystkie';
+
+  @override
+  Widget build(BuildContext context) {
+    return PopupMenuButton<String>(
+      color: const Color(0xFF1A1A22),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      onSelected: (value) {
+        final next = switch (value) {
+          'watching' => WatchStatus.watching,
+          'completed' => WatchStatus.completed,
+          'onHold' => WatchStatus.onHold,
+          _ => null,
+        };
+        onSelected(next);
+      },
+      itemBuilder: (_) => [
+        _item('all', 'Wszystkie', selectedStatus == null),
+        _item('watching', 'Oglądane', selectedStatus == WatchStatus.watching),
+        _item('completed', 'Ukończone', selectedStatus == WatchStatus.completed),
+        _item('onHold', 'Wstrzymane', selectedStatus == WatchStatus.onHold),
+      ],
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+        decoration: BoxDecoration(
+          color: const Color(0xFF18181E),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: Colors.white.withAlpha(26)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              _currentLabel,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(width: 4),
+            const Icon(
+              Icons.keyboard_arrow_down_rounded,
+              color: Colors.white70,
+              size: 16,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  PopupMenuItem<String> _item(String value, String label, bool selected) {
+    return PopupMenuItem<String>(
+      value: value,
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              ),
+            ),
+          ),
+          if (selected)
+            const Icon(Icons.check, color: Colors.white, size: 17),
+        ],
+      ),
+    );
+  }
+}

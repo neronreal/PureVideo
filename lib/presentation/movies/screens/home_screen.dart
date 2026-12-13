@@ -780,7 +780,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               SliverToBoxAdapter(
                                 child: isWide
                                     ? TvExpandableMovieRow(
-                                        title: 'Moja lista',
+                                        title: 'Planowane',
                                         items: myList
                                             .map((m) =>
                                                 TvExpandableRowItem(movie: m))
@@ -788,7 +788,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                       )
                                     : _buildHorizontalRow(
                                         context,
-                                        title: 'Moja lista',
+                                        title: 'Planowane',
                                         movies: myList,
                                         badgeText: null,
                                       ),
@@ -957,7 +957,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                         const SizedBox(width: 4),
                         _buildCapsuleTab(
-                          label: 'Moja lista',
+                          label: 'Planowane',
                           selected: _selectedFilter == _HomeFilter.myList,
                           onTap: () => setState(() {
                             _selectedFilter =

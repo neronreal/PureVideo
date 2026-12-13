@@ -216,7 +216,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
   Future<void> _initMediaKit() async {
     _player = Player(
       configuration: const PlayerConfiguration(
-        bufferSize: 32 * 1024 * 1024,
+        bufferSize: 64 * 1024 * 1024,
       ),
     );
 
@@ -232,13 +232,13 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       await Future.wait<void>([
         nativePlayer.setProperty('audio-channels', 'stereo'),
         nativePlayer.setProperty('cache', 'yes'),
-        nativePlayer.setProperty('cache-secs', '60'),
-        nativePlayer.setProperty('demuxer-readahead-secs', '30'),
-        nativePlayer.setProperty('demuxer-max-bytes', '33554432'),
-        nativePlayer.setProperty('demuxer-max-back-bytes', '16777216'),
+        nativePlayer.setProperty('cache-secs', '90'),
+        nativePlayer.setProperty('demuxer-readahead-secs', '60'),
+        nativePlayer.setProperty('demuxer-max-bytes', '67108864'),
+        nativePlayer.setProperty('demuxer-max-back-bytes', '12582912'),
         nativePlayer.setProperty('cache-pause', 'yes'),
         nativePlayer.setProperty('cache-pause-initial', 'no'),
-        nativePlayer.setProperty('cache-pause-wait', '1'),
+        nativePlayer.setProperty('cache-pause-wait', '3'),
         nativePlayer.setProperty('framedrop', 'vo'),
       ]);
     } catch (_) {}
@@ -861,8 +861,9 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       if (isClosed || openGen != _openGeneration) return;
 
       final lowerUrl = event.source.url.toLowerCase();
-      final isCdaSegmented = lowerUrl.contains('cda.pl') &&
-          (lowerUrl.contains('.m3u8') || lowerUrl.contains('.mpd'));
+      final isSegmented =
+          lowerUrl.contains('.m3u8') || lowerUrl.contains('.mpd');
+      final isCdaSegmented = lowerUrl.contains('cda.pl') && isSegmented;
       final pendingAudio = event.source.audioUrl?.trim();
       final hasExternalAudio = pendingAudio != null && pendingAudio.isNotEmpty;
       final resumeSec =
@@ -870,7 +871,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
 
       try {
         final dynamic nativePlayer = _player.platform;
-        if (isCdaSegmented) {
+        if (isSegmented) {
           await nativePlayer.setProperty('stream-lavf-o', '');
         } else {
           await nativePlayer.setProperty(

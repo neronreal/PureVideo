@@ -919,11 +919,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(999),
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final primaryTabs = <Widget>[
                         _buildCapsuleTab(
                           label: 'Wszystko',
                           selected: _selectedFilter == _HomeFilter.all &&
@@ -933,7 +931,6 @@ class _HomeScreenState extends State<HomeScreen> {
                             _selectedCategory = null;
                           }),
                         ),
-                        const SizedBox(width: 4),
                         _buildCapsuleTab(
                           label: 'Filmy',
                           selected: _selectedFilter == _HomeFilter.movies,
@@ -944,7 +941,6 @@ class _HomeScreenState extends State<HomeScreen> {
                                     : _HomeFilter.movies;
                           }),
                         ),
-                        const SizedBox(width: 4),
                         _buildCapsuleTab(
                           label: 'Seriale',
                           selected: _selectedFilter == _HomeFilter.series,
@@ -955,7 +951,6 @@ class _HomeScreenState extends State<HomeScreen> {
                                     : _HomeFilter.series;
                           }),
                         ),
-                        const SizedBox(width: 4),
                         _buildCapsuleTab(
                           label: 'Planowane',
                           selected: _selectedFilter == _HomeFilter.myList,
@@ -966,16 +961,43 @@ class _HomeScreenState extends State<HomeScreen> {
                                     : _HomeFilter.myList;
                           }),
                         ),
-                        const SizedBox(width: 4),
-                        _buildCapsuleTab(
-                          label: _selectedCategory ?? 'Kategorie',
-                          selected: _selectedCategory != null,
-                          hasDropdown: true,
-                          onTap: () =>
-                              _showCategoryPicker(context, allCategories),
+                      ];
+                      final categoryTab = _buildCapsuleTab(
+                        label: _selectedCategory ?? 'Kategorie',
+                        selected: _selectedCategory != null,
+                        hasDropdown: true,
+                        onTap: () =>
+                            _showCategoryPicker(context, allCategories),
+                      );
+                      final isCompactPhone = constraints.maxWidth < 440;
+
+                      return SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (isCompactPhone)
+                              ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  minWidth: constraints.maxWidth,
+                                ),
+                                child: Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: primaryTabs,
+                                ),
+                              )
+                            else
+                              for (int i = 0; i < primaryTabs.length; i++) ...[
+                                primaryTabs[i],
+                                const SizedBox(width: 4),
+                              ],
+                            SizedBox(width: isCompactPhone ? 6 : 0),
+                            categoryTab,
+                          ],
                         ),
-                      ],
-                    ),
+                      );
+                    },
                   ),
                 ),
               ),
@@ -997,7 +1019,7 @@ class _HomeScreenState extends State<HomeScreen> {
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
         decoration: BoxDecoration(
           color: selected ? Colors.white.withAlpha(40) : Colors.transparent,
           borderRadius: BorderRadius.circular(999),
@@ -1013,7 +1035,7 @@ class _HomeScreenState extends State<HomeScreen> {
               label,
               style: TextStyle(
                 color: selected ? Colors.white : Colors.white.withAlpha(185),
-                fontSize: 12.5,
+                fontSize: 12,
                 fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
               ),
             ),

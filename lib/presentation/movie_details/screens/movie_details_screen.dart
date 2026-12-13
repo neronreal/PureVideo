@@ -263,11 +263,11 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
                 Navigator.of(ctx).pop();
               },
             ),
-            if (hasExplicitStatus)
+            if (currentStatus != null || hasExplicitStatus)
               ListTile(
                 leading: const Icon(Icons.close_rounded, color: Colors.white54),
                 title: const Text(
-                  'Wyczyść ręczny status',
+                  'Wyczyść status',
                   style: TextStyle(color: Colors.white70),
                 ),
                 onTap: () {
@@ -1062,8 +1062,13 @@ class _MovieDetailsViewState extends State<MovieDetailsView> {
           final isFavorite = _settingsService.isFavorite(movieModel);
           final explicitStatus =
               _settingsService.getExplicitWatchStatus(movieModel);
-          final effectiveStatus =
-              explicitStatus ?? (watched != null ? WatchStatus.watching : null);
+          final statusCleared =
+              _settingsService.isWatchStatusCleared(movieModel);
+          final effectiveStatus = explicitStatus ??
+              (!statusCleared &&
+                      _watchedService.hasAutoWatchingStatus(watched)
+                  ? WatchStatus.watching
+                  : null);
           return CustomScrollView(
             slivers: [
               if (isWide)

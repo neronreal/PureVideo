@@ -431,6 +431,23 @@ class WatchedService {
     return isMovieCompleted(watched);
   }
 
+  static const int autoWatchingMinSeconds = 600;
+
+  bool hasAutoWatchingStatus(WatchedMovieModel? watched) {
+    if (watched == null) return false;
+    if (hasAtLeastOneCompleted(watched)) return true;
+    final eps = watched.episodes;
+    if (eps != null && eps.isNotEmpty) {
+      int totalSec = 0;
+      for (final se in eps) {
+        totalSec += se.watchedEpisode.watchedTime;
+        if (totalSec >= autoWatchingMinSeconds) return true;
+      }
+      return false;
+    }
+    return watched.watchedTime >= autoWatchingMinSeconds;
+  }
+
   List<WatchHistoryEntry> getWatchHistoryEntries(
       [List<WatchedMovieModel>? source]) {
     final list = source ?? getAll();

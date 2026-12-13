@@ -592,6 +592,7 @@ class _ProfileHeaderCard extends StatelessWidget {
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           TvFocusable(
             borderRadius: BorderRadius.circular(999),
@@ -647,9 +648,11 @@ class _ProfileHeaderCard extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  const SizedBox(width: 22),
                   Flexible(
                     child: Text(
                       profileName,
+                      textAlign: TextAlign.center,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(

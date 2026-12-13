@@ -38,6 +38,9 @@ List<ProfileLibraryEntry> buildProfileLibrary({
 
   for (final watched in allWatched) {
     final movie = watched.toMovieModel();
+    if (settingsService.isWatchStatusCleared(movie)) {
+      continue;
+    }
     final status =
         settingsService.getExplicitWatchStatus(movie) ?? WatchStatus.watching;
     final completedAny = watchedService.hasAtLeastOneCompleted(watched);

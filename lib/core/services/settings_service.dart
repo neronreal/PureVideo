@@ -37,6 +37,7 @@ class SettingsService {
   static const String _myListKey = 'myListJson';
   static const String _favoritesKey = 'favoritesJson';
   static const String _watchStatusesKey = 'watchStatusesJson';
+  static const String _clearedWatchStatusesKey = 'clearedWatchStatusesJson';
   static const String _cachedHomeMoviesKey = 'cachedHomeMoviesJson_v11';
   static const String _extraSourcesEnabledKey = 'extraSourcesEnabled';
   static const String _remoteSourcesKey = 'remoteExtraSourcesJson';
@@ -299,9 +300,41 @@ class SettingsService {
     return null;
   }
 
+  Set<String> _getClearedWatchStatusKeys() {
+    try {
+      final raw = box.get(_clearedWatchStatusesKey) as String?;
+      if (raw == null || raw.isEmpty) return <String>{};
+      return (jsonDecode(raw) as List)
+          .map((e) => e.toString())
+          .where((s) => s.isNotEmpty)
+          .toSet();
+    } catch (_) {
+      return <String>{};
+    }
+  }
+
+  Iterable<String> _movieStatusKeys(MovieModel movie) sync* {
+    for (final s in movie.services) {
+      final url = s.url.trim();
+      if (url.isNotEmpty) yield url;
+    }
+    final title = movie.title.toLowerCase().trim();
+    if (title.isNotEmpty) yield 'title:$title';
+  }
+
+  bool isWatchStatusCleared(MovieModel movie) {
+    final cleared = _getClearedWatchStatusKeys();
+    if (cleared.isEmpty) return false;
+    for (final k in _movieStatusKeys(movie)) {
+      if (cleared.contains(k)) return true;
+    }
+    return false;
+  }
+
   void setWatchStatus(MovieModel movie, WatchStatus? status) {
     final current = getWatchStatusEntries().toList()
       ..removeWhere((e) => _sameMovie(e.movie, movie));
+    final cleared = _getClearedWatchStatusKeys();
     if (status != null) {
       current.insert(
         0,
@@ -311,7 +344,15 @@ class SettingsService {
           updatedAt: DateTime.now(),
         ),
       );
+      for (final k in _movieStatusKeys(movie)) {
+        cleared.remove(k);
+      }
+    } else {
+      for (final k in _movieStatusKeys(movie)) {
+        cleared.add(k);
+      }
     }
+    box.put(_clearedWatchStatusesKey, jsonEncode(cleared.toList()));
     final encoded = jsonEncode(current
         .map((e) => {
               'status': e.status.name,

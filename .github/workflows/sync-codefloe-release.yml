@@ -1,0 +1,153 @@
+name: Sync Releases to Codefloe
+
+on:
+  workflow_dispatch:
+  release:
+    types: [published, edited]
+
+jobs:
+  sync:
+    name: Mirror GitHub Releases to Codefloe
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sync missing and updated releases
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CODEFLOE_TOKEN: ${{ secrets.CODEFLOE_TOKEN }}
+          GITHUB_REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_TAG: ${{ github.event.release.tag_name }}
+          CODEFLOE_REPO: neronreal/PureVideo-Continued
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+          import urllib.error
+          import urllib.parse
+          import urllib.request
+
+          gh_token = os.environ.get('GITHUB_TOKEN', '').strip()
+          cf_token = os.environ.get('CODEFLOE_TOKEN', '').strip()
+          gh_repo = os.environ['GITHUB_REPO']
+          cf_repo = os.environ['CODEFLOE_REPO']
+          event_name = os.environ['EVENT_NAME']
+          event_tag = os.environ.get('EVENT_TAG', '').strip()
+
+          if not cf_token:
+              raise SystemExit('ERROR: CODEFLOE_TOKEN secret is not set in GitHub repository secrets.')
+
+          def api_json(url, method='GET', payload=None, headers=None):
+              hdrs = {'User-Agent': 'PureVideo-Sync', 'Accept': 'application/json'}
+              if headers:
+                  hdrs.update(headers)
+              data = None
+              if payload is not None:
+                  hdrs['Content-Type'] = 'application/json'
+                  data = json.dumps(payload).encode('utf-8')
+              req = urllib.request.Request(url, data=data, headers=hdrs, method=method)
+              with urllib.request.urlopen(req, timeout=30) as resp:
+                  raw = resp.read().decode('utf-8')
+                  return json.loads(raw) if raw else None
+
+          gh_headers = {'Authorization': f'Bearer {gh_token}'} if gh_token else {}
+          cf_headers = {'Authorization': f'token {cf_token}'}
+
+          # Fetch all GitHub releases (paginated up to 10 pages / 1000 releases)
+          gh_releases = []
+          for page in range(1, 11):
+              batch = api_json(
+                  f'https://api.github.com/repos/{gh_repo}/releases?per_page=100&page={page}',
+                  headers=gh_headers,
+              ) or []
+              gh_releases.extend(batch)
+              if len(batch) < 100:
+                  break
+
+          # Fetch existing Codefloe releases
+          cf_releases = []
+          for page in range(1, 11):
+              batch = api_json(
+                  f'https://codefloe.com/api/v1/repos/{cf_repo}/releases?limit=50&page={page}',
+                  headers=cf_headers,
+              ) or []
+              cf_releases.extend(batch)
+              if len(batch) < 50:
+                  break
+
+          cf_by_tag = {r.get('tag_name'): r for r in cf_releases if r.get('tag_name')}
+
+          # Process oldest -> newest so the newest synced tag stays "Latest" on Codefloe
+          targets = [r for r in gh_releases if not r.get('draft')]
+          if event_name == 'release' and event_tag:
+              # Sync missing ones + force-update the edited/published event_tag
+              pass
+          targets.reverse()
+
+          for rel in targets:
+              tag = rel.get('tag_name')
+              if not tag:
+                  continue
+              name = rel.get('name') or tag
+              body = rel.get('body') or ''
+              prerelease = bool(rel.get('prerelease', False))
+              target_commit = rel.get('target_commitish') or 'master'
+
+              existing = cf_by_tag.get(tag)
+              if existing is None:
+                  print(f'Creating Codefloe release {tag}...')
+                  existing = api_json(
+                      f'https://codefloe.com/api/v1/repos/{cf_repo}/releases',
+                      method='POST',
+                      payload={
+                          'tag_name': tag,
+                          'target_commitish': target_commit,
+                          'name': name,
+                          'body': body,
+                          'draft': False,
+                          'prerelease': prerelease,
+                      },
+                      headers=cf_headers,
+                  )
+              elif event_name == 'release' and tag == event_tag:
+                  print(f'Updating Codefloe release {tag}...')
+                  existing = api_json(
+                      f'https://codefloe.com/api/v1/repos/{cf_repo}/releases/{existing["id"]}',
+                      method='PATCH',
+                      payload={
+                          'name': name,
+                          'body': body,
+                          'prerelease': prerelease,
+                      },
+                      headers=cf_headers,
+                  )
+
+              if not existing or not existing.get('id'):
+                  continue
+
+              existing_assets = {a.get('name'): a for a in (existing.get('assets') or [])}
+              for asset in (rel.get('assets') or []):
+                  a_name = asset.get('name')
+                  dl_url = asset.get('browser_download_url')
+                  if not a_name or not dl_url:
+                      continue
+                  if a_name in existing_assets:
+                      continue
+                  tmp_file = '/tmp/release_asset.bin'
+                  print(f'  Downloading & uploading asset {a_name} for {tag}...')
+                  subprocess.run(
+                      ['curl', '-fsSL', '-o', tmp_file, dl_url],
+                      check=True,
+                  )
+                  up_url = (
+                      f'https://codefloe.com/api/v1/repos/{cf_repo}/releases/{existing["id"]}/assets'
+                      f'?name={urllib.parse.quote(a_name)}'
+                  )
+                  subprocess.run(
+                      ['curl', '-fsS', '-X', 'POST', '-H', f'Authorization: token {cf_token}', '-F', f'attachment=@{tmp_file}', up_url],
+                      check=True,
+                  )
+                  os.remove(tmp_file)
+
+          print('Codefloe release sync completed.')
+          PY

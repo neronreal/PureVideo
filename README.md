@@ -53,7 +53,9 @@
 <table>
   <tr>
     <td align="center" valign="top" width="33%">
-      <img src="https://images.weserv.nl/?url=https://github.com/majusss.png%3Fsize%3D200&amp;w=180&amp;h=180&amp;fit=cover&amp;mask=circle&amp;mbg=0d1117&amp;output=png" width="96" height="96" alt="majusss" />
+      <a href="https://github.com/majusss">
+        <img src="https://images.weserv.nl/?url=https://github.com/majusss.png%3Fsize%3D200&amp;w=180&amp;h=180&amp;fit=cover&amp;mask=circle&amp;mbg=0d1117&amp;output=png" width="96" height="96" alt="majusss" />
+      </a>
       <br />
       <strong><a href="https://github.com/majusss">majusss</a></strong>
       <br />
@@ -62,7 +64,9 @@
       <sub>Architektura bazowa aplikacji, wbudowany odtwarzacz, obsługa kont serwisów wideo, historia oglądania.</sub>
     </td>
     <td align="center" valign="top" width="33%">
-      <img src="https://images.weserv.nl/?url=https://github.com/xxXigmatXxx.png%3Fsize%3D200&amp;w=180&amp;h=180&amp;fit=cover&amp;mask=circle&amp;mbg=0d1117&amp;output=png" width="96" height="96" alt="xxXigmatXxx" />
+      <a href="https://github.com/xxXigmatXxx">
+        <img src="https://images.weserv.nl/?url=https://github.com/xxXigmatXxx.png%3Fsize%3D200&amp;w=180&amp;h=180&amp;fit=cover&amp;mask=circle&amp;mbg=0d1117&amp;output=png" width="96" height="96" alt="xxXigmatXxx" />
+      </a>
       <br />
       <strong><a href="https://github.com/xxXigmatXxx">xxXigmatXxx</a></strong>
       <br />
@@ -71,7 +75,9 @@
       <sub>Interfejs pod telefon i Android TV, natywne resolvery w Darcie, Źródła dodatkowe, mechanizm OTA.</sub>
     </td>
     <td align="center" valign="top" width="33%">
-      <img src="https://images.weserv.nl/?url=https://codefloe.com/neronreal.png&amp;w=180&amp;h=180&amp;fit=cover&amp;mask=circle&amp;mbg=0d1117&amp;output=png" width="96" height="96" alt="neronreal" />
+      <a href="https://codefloe.com/neronreal">
+        <img src="https://images.weserv.nl/?url=https://codefloe.com/neronreal.png&amp;w=180&amp;h=180&amp;fit=cover&amp;mask=circle&amp;mbg=0d1117&amp;output=png" width="96" height="96" alt="neronreal" />
+      </a>
       <br />
       <strong><a href="https://codefloe.com/neronreal">neronreal</a></strong>
       <br />

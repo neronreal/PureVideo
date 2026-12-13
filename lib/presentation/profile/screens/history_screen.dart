@@ -41,14 +41,23 @@ class _HistoryScreenState extends State<HistoryScreen> {
     };
   }
 
+  String _formatWatchedMinutes(int seconds) {
+    final mins = seconds ~/ 60;
+    return mins > 0 ? '$mins min' : '< 1 min';
+  }
+
   String _episodeSubtitle(WatchHistoryEntry entry) {
     final se = entry.seasonEpisode;
-    final mins = entry.watchedTime ~/ 60;
-    final timeStr = mins > 0 ? '$mins min' : '< 1 min';
     if (se == null) {
-      return 'Obejrzano: $timeStr';
+      return 'Obejrzano: ${_formatWatchedMinutes(entry.watchedTime)}';
     }
-    return 'Sezon ${se.season.number} • Odcinek ${se.watchedEpisode.episode.number} • $timeStr';
+    return 'Sezon ${se.season.number} • Odcinek ${se.watchedEpisode.episode.number}';
+  }
+
+  String _metaLine(WatchHistoryEntry entry) {
+    final dateStr = _formatDate(entry.watchedAt);
+    if (entry.seasonEpisode == null) return dateStr;
+    return '${_formatWatchedMinutes(entry.watchedTime)} • $dateStr';
   }
 
   Future<void> _confirmRemoveEntry(WatchHistoryEntry entry) async {
@@ -220,35 +229,17 @@ class _HistoryScreenState extends State<HistoryScreen> {
                         ClipRRect(
                           borderRadius: BorderRadius.circular(8),
                           child: SizedBox(
-                            width: 66,
-                            height: 96,
-                            child: Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                PosterImage(
-                                  url: movie.imageUrl,
-                                  headers: movie.imageHeaders,
-                                  fallbacks: movie.fallbackPosterCandidates,
-                                  title: movie.title,
-                                ),
-                                Positioned(
-                                  left: 0,
-                                  right: 0,
-                                  bottom: 0,
-                                  child: LinearProgressIndicator(
-                                    value: entry.progress,
-                                    minHeight: 3.5,
-                                    backgroundColor: Colors.black54,
-                                    valueColor:
-                                        const AlwaysStoppedAnimation<Color>(
-                                            kPureVideoRed),
-                                  ),
-                                ),
-                              ],
+                            width: 64,
+                            height: 92,
+                            child: PosterImage(
+                              url: movie.imageUrl,
+                              headers: movie.imageHeaders,
+                              fallbacks: movie.fallbackPosterCandidates,
+                              title: movie.title,
                             ),
                           ),
                         ),
-                        const SizedBox(width: 14),
+                        const SizedBox(width: 12),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -267,7 +258,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                               const SizedBox(height: 5),
                               Text(
                                 _episodeSubtitle(entry),
-                                maxLines: 2,
+                                maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
                                   color: Colors.white70,
@@ -300,7 +291,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                                   const SizedBox(width: 8),
                                   Flexible(
                                     child: Text(
-                                      _formatDate(entry.watchedAt),
+                                      _metaLine(entry),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
@@ -316,6 +307,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
                         ),
                         IconButton(
                           tooltip: 'Usuń z historii',
+                          padding: const EdgeInsets.all(6),
+                          constraints: const BoxConstraints(),
                           icon: const Icon(
                             Icons.close_rounded,
                             color: Colors.white38,

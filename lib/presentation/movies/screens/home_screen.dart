@@ -1884,13 +1884,19 @@ class _HomeScreenState extends State<HomeScreen> {
     BuildContext context, {
     required bool isWide,
   }) {
-    return StreamBuilder<List<WatchedMovieModel>>(
-      stream: _watchedService.watchedStream,
-      builder: (context, snapshot) {
-        final watchedList = (snapshot.data ?? _watchedService.getAll())
-            .where((w) => !_watchedService.isHiddenFromContinue(w))
-            .toList()
-          ..sort((a, b) => b.watchedAt.compareTo(a.watchedAt));
+    return SettingsListenable(
+      builder: (context, _, __) => StreamBuilder<List<WatchedMovieModel>>(
+        stream: _watchedService.watchedStream,
+        builder: (context, snapshot) {
+          final watchedList = (snapshot.data ?? _watchedService.getAll())
+              .where((w) {
+            if (_watchedService.isHiddenFromContinue(w)) return false;
+            final status =
+                _settingsService.getExplicitWatchStatus(w.toMovieModel());
+            return status != WatchStatus.completed &&
+                status != WatchStatus.onHold;
+          }).toList()
+            ..sort((a, b) => b.watchedAt.compareTo(a.watchedAt));
         if (watchedList.isEmpty) {
           return const SizedBox.shrink();
         }
@@ -2113,6 +2119,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         );
       },
+      ),
     );
   }
 

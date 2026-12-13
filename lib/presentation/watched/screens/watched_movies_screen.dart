@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:purevideo/core/services/merg_service.dart';
+import 'package:purevideo/core/services/settings_service.dart';
 import 'package:purevideo/core/services/watched_service.dart';
 import 'package:purevideo/core/utils/device_utils.dart';
 import 'package:purevideo/core/utils/tv_nav_controller.dart';
@@ -10,6 +11,7 @@ import 'package:purevideo/presentation/global/widgets/poster_image.dart';
 import 'package:purevideo/presentation/global/widgets/purevideo_logo.dart';
 import 'package:purevideo/presentation/global/widgets/tv_focusable.dart';
 import 'package:purevideo/presentation/movies/widgets/tv_expandable_movie_row.dart';
+import 'package:purevideo/presentation/settings/widgets/settings_listenable.dart';
 
 const Color _kNetflixRed = kPureVideoRed;
 
@@ -22,6 +24,7 @@ class WatchedMoviesScreen extends StatefulWidget {
 
 class _WatchedMoviesScreenState extends State<WatchedMoviesScreen> {
   final WatchedService _watchedService = getIt<WatchedService>();
+  final SettingsService _settingsService = getIt<SettingsService>();
 
   @override
   Widget build(BuildContext context) {
@@ -60,14 +63,19 @@ class _WatchedMoviesScreenState extends State<WatchedMoviesScreen> {
                 ),
               ],
             ),
-      body: StreamBuilder<List<WatchedMovieModel>>(
-        stream: _watchedService.watchedStream,
-        builder: (context, snapshot) {
-          final allWatched = snapshot.data ?? _watchedService.getAll();
-          final continueList = allWatched
-              .where((w) => !_watchedService.isHiddenFromContinue(w))
-              .toList()
-            ..sort((a, b) => b.watchedAt.compareTo(a.watchedAt));
+      body: SettingsListenable(
+        builder: (context, _, __) => StreamBuilder<List<WatchedMovieModel>>(
+          stream: _watchedService.watchedStream,
+          builder: (context, snapshot) {
+            final allWatched = snapshot.data ?? _watchedService.getAll();
+            final continueList = allWatched.where((w) {
+              if (_watchedService.isHiddenFromContinue(w)) return false;
+              final status =
+                  _settingsService.getExplicitWatchStatus(w.toMovieModel());
+              return status != WatchStatus.completed &&
+                  status != WatchStatus.onHold;
+            }).toList()
+              ..sort((a, b) => b.watchedAt.compareTo(a.watchedAt));
 
           if (continueList.isEmpty) {
             return Center(
@@ -321,6 +329,7 @@ class _WatchedMoviesScreenState extends State<WatchedMoviesScreen> {
             ],
           );
         },
+        ),
       ),
     );
   }

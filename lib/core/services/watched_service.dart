@@ -3,9 +3,11 @@ import 'dart:math';
 import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/adapters.dart';
+import 'package:purevideo/core/services/settings_service.dart';
 import 'package:purevideo/core/utils/supported_enum.dart';
 import 'package:purevideo/data/models/movie_model.dart';
 import 'package:purevideo/data/models/watched_model.dart';
+import 'package:purevideo/di/injection_container.dart';
 
 enum WatchedMediaType { movie, series, anime }
 
@@ -335,6 +337,26 @@ class WatchedService {
     return looksLikeSeries ? WatchedMediaType.series : WatchedMediaType.movie;
   }
 
+  static WatchedMediaType classifyMovieModel(MovieModel movie) {
+    final isAnime = movie.services.any((s) {
+      final cat = (s.category ?? '').toLowerCase();
+      final url = s.url.toLowerCase();
+      return s.service == SupportedService.docchi ||
+          cat.contains('anime') ||
+          url.contains('/anime');
+    });
+    if (isAnime) return WatchedMediaType.anime;
+    final isSeries = movie.services.any((s) {
+      final cat = (s.category ?? '').toLowerCase();
+      final url = s.url.toLowerCase();
+      return cat.contains('serial') ||
+          url.contains('/s/') ||
+          url.contains('/serie/') ||
+          url.contains('serial');
+    });
+    return isSeries ? WatchedMediaType.series : WatchedMediaType.movie;
+  }
+
   WatchedStats getStats([List<WatchedMovieModel>? source]) {
     final list = source ?? getAll();
     int movies = 0;
@@ -452,6 +474,107 @@ class WatchedService {
     }
   }
 
+  void markAllAsWatched(MovieDetailsModel movie) {
+    try {
+      final cleanMovie = _sanitizeMovie(movie);
+      if (cleanMovie.services.isEmpty) return;
+
+      final existing = getByMovie(cleanMovie);
+      final now = DateTime.now();
+
+      if (cleanMovie.isSeries &&
+          cleanMovie.seasons != null &&
+          cleanMovie.seasons!.isNotEmpty) {
+        final existingByUrl = <String, WatchedSeasonEpisode>{};
+        for (final e in existing?.episodes ?? const <WatchedSeasonEpisode>[]) {
+          existingByUrl[e.watchedEpisode.episode.url] = e;
+        }
+
+        final isAnime =
+            cleanMovie.services.any((s) => s.service == SupportedService.docchi);
+        final fallbackDur = isAnime ? 1440 : 2700;
+
+        final allEpisodes = <WatchedSeasonEpisode>[];
+        for (final season in cleanMovie.seasons!) {
+          final minimalSeason =
+              SeasonModel(number: season.number, episodes: const []);
+          for (final ep in season.episodes) {
+            final prev = existingByUrl[ep.url];
+            if (prev != null && prev.watchedEpisode.watchedTime > 0) {
+              allEpisodes.add(prev);
+            } else {
+              final cleanEp = EpisodeModel(
+                title: ep.title,
+                number: ep.number,
+                url: ep.url,
+                videoUrls: ep.videoUrls,
+                directUrls: null,
+              );
+              final dur = _durationBox?.get('e:${cleanEp.url}') ?? fallbackDur;
+              allEpisodes.add(
+                WatchedSeasonEpisode(
+                  season: minimalSeason,
+                  watchedEpisode: WatchedEpisodeModel(
+                    episode: cleanEp,
+                    watchedTime: dur,
+                    watchedAt: now,
+                  ),
+                ),
+              );
+            }
+          }
+        }
+
+        final lastTime = allEpisodes.isNotEmpty
+            ? allEpisodes.last.watchedEpisode.watchedTime
+            : fallbackDur;
+        final watchedMovie = WatchedMovieModel(
+          movie: cleanMovie,
+          watchedTime: lastTime,
+          watchedAt: now,
+          episodes: allEpisodes,
+        );
+        final existingKey = getKeyByMovie(cleanMovie);
+        if (existingKey != null) {
+          box.put(existingKey, watchedMovie);
+        } else {
+          box.add(watchedMovie);
+        }
+        _unhideFromContinueWatching(cleanMovie);
+        _addToCache(watchedMovie);
+      } else {
+        final dur = _durationBox?.get('m:${cleanMovie.services.first.url}') ??
+            5700;
+        final time = (existing?.watchedTime ?? 0) > 0
+            ? existing!.watchedTime
+            : dur;
+        watchMovie(cleanMovie, time, notify: false);
+      }
+
+      if (getIt.isRegistered<SettingsService>()) {
+        final settings = getIt<SettingsService>();
+        final asMovie = MovieModel(
+          services: cleanMovie.services
+              .map((s) => ServiceMovieModel(
+                    service: s.service,
+                    url: s.url,
+                    title: s.title,
+                    imageUrl: s.imageUrl,
+                    category: s.service == SupportedService.docchi
+                        ? (s.isSeries ? 'Anime|Seriale' : 'Anime')
+                        : (s.isSeries ? 'Seriale' : null),
+                  ))
+              .toList(),
+        );
+        settings.setWatchStatus(asMovie, WatchStatus.completed);
+      }
+
+      _notifyListeners();
+    } catch (e) {
+      debugPrint('Error in markAllAsWatched: $e');
+    }
+  }
+
   void clearAllHistory() {
     try {
       box.clear();
@@ -477,6 +600,15 @@ class WatchedService {
       }
     } catch (e) {
       debugPrint('Error removing watched movie: $e');
+    }
+  }
+
+  void _resumeStatusIfOnHold(WatchedMovieModel watchedMovie) {
+    if (!getIt.isRegistered<SettingsService>()) return;
+    final settings = getIt<SettingsService>();
+    final asMovie = watchedMovie.toMovieModel();
+    if (settings.getExplicitWatchStatus(asMovie) == WatchStatus.onHold) {
+      settings.setWatchStatus(asMovie, WatchStatus.watching);
     }
   }
 
@@ -552,6 +684,7 @@ class WatchedService {
         box.add(watchedMovie);
       }
       _unhideFromContinueWatching(cleanMovie);
+      _resumeStatusIfOnHold(watchedMovie);
       _addToCache(watchedMovie);
       if (notify) _notifyListeners();
     } catch (e) {
@@ -644,6 +777,7 @@ class WatchedService {
         box.add(watchedMovie);
       }
       _unhideFromContinueWatching(cleanMovie);
+      _resumeStatusIfOnHold(watchedMovie);
       _addToCache(watchedMovie);
       if (notify) _notifyListeners();
     } catch (e) {

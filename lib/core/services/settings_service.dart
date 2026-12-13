@@ -7,6 +7,28 @@ import 'package:purevideo/core/utils/supported_enum.dart';
 import 'package:purevideo/data/models/movie_model.dart';
 import 'package:purevideo/data/repositories/video_source_repository.dart';
 
+enum WatchStatus { watching, completed, onHold }
+
+extension WatchStatusExtension on WatchStatus {
+  String get label => switch (this) {
+        WatchStatus.watching => 'Oglądane',
+        WatchStatus.completed => 'Ukończone',
+        WatchStatus.onHold => 'Wstrzymane',
+      };
+}
+
+class WatchStatusEntry {
+  final MovieModel movie;
+  final WatchStatus status;
+  final DateTime updatedAt;
+
+  const WatchStatusEntry({
+    required this.movie,
+    required this.status,
+    required this.updatedAt,
+  });
+}
+
 class SettingsService {
   static const String _isDeveloperModeKey = 'isDeveloperMode';
   static const String _isDebugVisibleKey = 'isDebugVisible';
@@ -14,6 +36,7 @@ class SettingsService {
   static const String _isSystemBrightnessKey = 'isSystemBrightness';
   static const String _myListKey = 'myListJson';
   static const String _favoritesKey = 'favoritesJson';
+  static const String _watchStatusesKey = 'watchStatusesJson';
   static const String _cachedHomeMoviesKey = 'cachedHomeMoviesJson_v11';
   static const String _extraSourcesEnabledKey = 'extraSourcesEnabled';
   static const String _remoteSourcesKey = 'remoteExtraSourcesJson';
@@ -145,37 +168,61 @@ class SettingsService {
     }
   }
 
+  MovieModel? _decodeMovieMap(Map<dynamic, dynamic> item) {
+    final services = ((item['services'] as List?) ?? [])
+        .map((s) {
+          final sName = s['service']?.toString() ?? '';
+          final url = s['url']?.toString() ?? '';
+          if (sName == 'filman' ||
+              (sName == 'bajeczki' && url.startsWith('/bajeczki/'))) {
+            return null;
+          }
+
+          return ServiceMovieModel(
+            service: SupportedService.values.firstWhere(
+              (e) => e.name == sName,
+              orElse: () => SupportedService.obejrzyjto,
+            ),
+            url: url,
+            title: s['title']?.toString() ?? '',
+            imageUrl: s['imageUrl']?.toString() ?? '',
+            category: s['category']?.toString(),
+          );
+        })
+        .whereType<ServiceMovieModel>()
+        .toList();
+    return services.isEmpty ? null : MovieModel(services: services);
+  }
+
+  Map<String, dynamic> _encodeMovieMap(MovieModel m) => {
+        'services': m.services
+            .map((s) => {
+                  'service': s.service.name,
+                  'url': s.url,
+                  'title': s.title,
+                  'imageUrl': s.imageUrl,
+                  'category': s.category,
+                })
+            .toList(),
+      };
+
+  bool _sameMovie(MovieModel a, MovieModel b) {
+    final urlsA = a.services.map((s) => s.url.trim()).where((u) => u.isNotEmpty).toSet();
+    final urlsB = b.services.map((s) => s.url.trim()).where((u) => u.isNotEmpty).toSet();
+    if (urlsA.intersection(urlsB).isNotEmpty) return true;
+    final titleA = a.title.toLowerCase().trim();
+    final titleB = b.title.toLowerCase().trim();
+    return titleA.isNotEmpty && titleA == titleB;
+  }
+
   List<MovieModel> _getMovieList(String key) {
     try {
       final raw = box.get(key) as String?;
       if (raw == null || raw.isEmpty) return [];
       final list = jsonDecode(raw) as List;
       return list
-          .map((item) {
-            final services = ((item['services'] as List?) ?? [])
-                .map((s) {
-                  final sName = s['service']?.toString() ?? '';
-                  final url = s['url']?.toString() ?? '';
-                  if (sName == 'filman' ||
-                      (sName == 'bajeczki' && url.startsWith('/bajeczki/'))) {
-                    return null;
-                  }
-
-                  return ServiceMovieModel(
-                    service: SupportedService.values.firstWhere(
-                      (e) => e.name == sName,
-                      orElse: () => SupportedService.obejrzyjto,
-                    ),
-                    url: url,
-                    title: s['title']?.toString() ?? '',
-                    imageUrl: s['imageUrl']?.toString() ?? '',
-                    category: s['category']?.toString(),
-                  );
-                })
-                .whereType<ServiceMovieModel>()
-                .toList();
-            return services.isEmpty ? null : MovieModel(services: services);
-          })
+          .whereType<Map>()
+          .map(_decodeMovieMap)
           .whereType<MovieModel>()
           .toList();
     } catch (_) {
@@ -184,39 +231,18 @@ class SettingsService {
   }
 
   bool _isInMovieList(String key, MovieModel movie) {
-    final urls = movie.services.map((s) => s.url).toSet();
-    return _getMovieList(key).any(
-      (m) =>
-          m.services.any((s) => urls.contains(s.url)) || m.title == movie.title,
-    );
+    return _getMovieList(key).any((m) => _sameMovie(m, movie));
   }
 
   void _toggleMovieInList(String key, MovieModel movie) {
     final current = _getMovieList(key);
-    final urls = movie.services.map((s) => s.url).toSet();
-    final idx = current.indexWhere(
-      (m) =>
-          m.services.any((s) => urls.contains(s.url)) || m.title == movie.title,
-    );
+    final idx = current.indexWhere((m) => _sameMovie(m, movie));
     if (idx != -1) {
       current.removeAt(idx);
     } else {
       current.insert(0, movie);
     }
-    final encoded = jsonEncode(current
-        .map((m) => {
-              'services': m.services
-                  .map((s) => {
-                        'service': s.service.name,
-                        'url': s.url,
-                        'title': s.title,
-                        'imageUrl': s.imageUrl,
-                        'category': s.category,
-                      })
-                  .toList(),
-            })
-        .toList());
-    box.put(key, encoded);
+    box.put(key, jsonEncode(current.map(_encodeMovieMap).toList()));
   }
 
   List<MovieModel> getMyList() => _getMovieList(_myListKey);
@@ -231,6 +257,70 @@ class SettingsService {
 
   void toggleFavorite(MovieModel movie) =>
       _toggleMovieInList(_favoritesKey, movie);
+
+  List<WatchStatusEntry> getWatchStatusEntries() {
+    try {
+      final raw = box.get(_watchStatusesKey) as String?;
+      if (raw == null || raw.isEmpty) return const [];
+      final list = jsonDecode(raw) as List;
+      final entries = <WatchStatusEntry>[];
+      for (final item in list) {
+        if (item is! Map) continue;
+        final movieMap = item['movie'];
+        if (movieMap is! Map) continue;
+        final movie = _decodeMovieMap(movieMap);
+        if (movie == null) continue;
+        final statusName = item['status']?.toString();
+        final status = WatchStatus.values.firstWhere(
+          (e) => e.name == statusName,
+          orElse: () => WatchStatus.watching,
+        );
+        final updatedAt =
+            DateTime.tryParse(item['updatedAt']?.toString() ?? '') ??
+                DateTime.now();
+        entries.add(WatchStatusEntry(
+          movie: movie,
+          status: status,
+          updatedAt: updatedAt,
+        ));
+      }
+      return entries;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  WatchStatus? getExplicitWatchStatus(MovieModel movie) {
+    for (final entry in getWatchStatusEntries()) {
+      if (_sameMovie(entry.movie, movie)) {
+        return entry.status;
+      }
+    }
+    return null;
+  }
+
+  void setWatchStatus(MovieModel movie, WatchStatus? status) {
+    final current = getWatchStatusEntries().toList()
+      ..removeWhere((e) => _sameMovie(e.movie, movie));
+    if (status != null) {
+      current.insert(
+        0,
+        WatchStatusEntry(
+          movie: movie,
+          status: status,
+          updatedAt: DateTime.now(),
+        ),
+      );
+    }
+    final encoded = jsonEncode(current
+        .map((e) => {
+              'status': e.status.name,
+              'updatedAt': e.updatedAt.toIso8601String(),
+              'movie': _encodeMovieMap(e.movie),
+            })
+        .toList());
+    box.put(_watchStatusesKey, encoded);
+  }
 
 
   bool get extraSourcesEnabled =>

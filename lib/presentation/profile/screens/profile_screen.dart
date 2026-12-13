@@ -34,7 +34,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   final BackupService _backupService = BackupService();
   final ImagePicker _imagePicker = ImagePicker();
 
-  WatchStatus? _statusFilter;
   bool _pickingAvatar = false;
   bool _backupBusy = false;
 
@@ -382,12 +381,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  List<ProfileLibraryEntry> _applyStatusFilter(
-      List<ProfileLibraryEntry> items) {
-    if (_statusFilter == null) return items;
-    return items.where((item) => item.status == _statusFilter).toList();
-  }
-
   void _openCategory(String typeParam) {
     context.pushNamed(
       'profile_category',
@@ -397,11 +390,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width;
     final bool isWide = DeviceUtils.isWideLayout(context);
     final double hPad = isWide ? 32 : 16;
-    final int crossAxisCount =
-        width > 1100 ? 6 : (width > 760 ? 5 : (width > 560 ? 4 : 3));
 
     return Scaffold(
       backgroundColor: const Color(0xFF0A0A0D),
@@ -472,7 +462,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 }
                 final summaryText =
                     '${_pl(library.length, 'tytuł', 'tytuły', 'tytułów')} • ${_pl(episodesCount, 'odcinek', 'odcinki', 'odcinków')} • ${_pl(plannedList.length, 'planowany', 'planowane', 'planowanych')}';
-                final filteredLibrary = _applyStatusFilter(library);
 
                 return CustomScrollView(
                   slivers: [
@@ -560,103 +549,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         emptyText: 'Brak planowanych tytułów.',
                       ),
                     ),
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(hPad, 22, hPad, 12),
-                        child: Row(
-                          children: [
-                            const Text(
-                              'Biblioteka',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 18,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            _CountBadge(count: filteredLibrary.length),
-                            const Spacer(),
-                            WatchStatusFilterMenu(
-                              selectedStatus: _statusFilter,
-                              onSelected: (next) =>
-                                  setState(() => _statusFilter = next),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    if (filteredLibrary.isEmpty)
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: EdgeInsets.symmetric(
-                              horizontal: hPad, vertical: 8),
-                          child: Container(
-                            padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF141419),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: Colors.white.withAlpha(18),
-                              ),
-                            ),
-                            child: const Text(
-                              'Brak tytułów w wybranym filtrze.',
-                              style: TextStyle(
-                                  color: Colors.white54, fontSize: 13),
-                            ),
-                          ),
-                        ),
-                      )
-                    else
-                      SliverPadding(
-                        padding: EdgeInsets.symmetric(horizontal: hPad),
-                        sliver: SliverGrid(
-                          gridDelegate:
-                              SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: crossAxisCount,
-                            childAspectRatio: 0.67,
-                            crossAxisSpacing: 10,
-                            mainAxisSpacing: 12,
-                          ),
-                          delegate: SliverChildBuilderDelegate(
-                            (context, index) {
-                              final item = filteredLibrary[index];
-                              final movie = item.movie;
-
-                              return TvFocusable(
-                                borderRadius: BorderRadius.circular(8),
-                                onTap: () => context.pushNamed(
-                                  'movie_details_plain',
-                                  extra: movie,
-                                ),
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(8),
-                                  child: Stack(
-                                    fit: StackFit.expand,
-                                    children: [
-                                      PosterImage(
-                                        url: movie.imageUrl,
-                                        headers: movie.imageHeaders,
-                                        fallbacks:
-                                            movie.fallbackPosterCandidates,
-                                        title: movie.title,
-                                      ),
-                                      Container(color: Colors.black26),
-                                      Positioned(
-                                        top: 6,
-                                        left: 6,
-                                        child: WatchStatusBadge(
-                                            status: item.status),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              );
-                            },
-                            childCount: filteredLibrary.length,
-                          ),
-                        ),
-                      ),
                     const SliverToBoxAdapter(child: SizedBox(height: 24)),
                   ],
                 );
